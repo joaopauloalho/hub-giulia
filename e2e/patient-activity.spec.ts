@@ -62,6 +62,23 @@ test('patient list follows saved activity, not only patient registration date', 
     await page.getByPlaceholder('Buscar por nome, celular ou email...').fill(unique);
     await expect(items).toHaveCount(2);
     await expect(items.first()).toContainText(secondName);
+
+    // Merely opening and closing the older ficha must not count as activity.
+    await items.filter({ hasText: firstName }).click();
+    await page.getByRole('button', { name: 'Fechar', exact: true }).click();
+    await expect(items).toHaveCount(2);
+    await expect(items.first()).toContainText(secondName);
+
+    // Save from inside the ficha; closing must refresh without a browser reload.
+    await items.filter({ hasText: firstName }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Notas', exact: true }).click();
+    await dialog.getByPlaceholder('Escreva uma observacao para acompanhamento...').fill('Nota E2E criada na ficha');
+    await dialog.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(dialog.getByText('Nota E2E criada na ficha', { exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Fechar', exact: true }).click();
+    await expect(items).toHaveCount(2);
+    await expect(items.first()).toContainText(firstName);
   } finally {
     if (createdIds.length) await adminClient().from('patients').delete().in('id', createdIds);
   }
