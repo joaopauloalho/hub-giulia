@@ -1,0 +1,38 @@
+name: Temporary lockfile security audit
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Resolve critical audit findings without force
+        shell: bash
+        run: |
+          cp package-lock.json /tmp/original-lock.json
+          npm audit --json > /tmp/audit-before.json || true
+          node -e 'const a=require("/tmp/audit-before.json"); console.log("CRITICAL_BEFORE"+JSON.stringify(Object.fromEntries(Object.entries(a.vulnerabilities||{}).filter(([k,v])=>v.severity==="critical")))+"CRITICAL_END")'
+          npm audit fix --package-lock-only --ignore-scripts --no-fund || true
+          npm audit --json > /tmp/audit-after.json || true
+          node <<'NODE'
+          const fs = require('node:fs');
+          const old = JSON.parse(fs.readFileSync('/tmp/original-lock.json','utf8'));
+          const next = JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          const report = JSON.parse(fs.readFileSync('/tmp/audit-after.json','utf8'));
+          const changed = {};
+          for (const k of new Set([...Object.keys(old.packages), ...Object.keys(next.packages)])) {
+            if (JSON.stringify(old.packages[k]) !== JSON.stringify(next.packages[k])) changed[k] = next.packages[k] ?? null;
+          }
+          console.log('AUDIT_AFTER'+JSON.stringify({metadata:report.metadata,critical:Object.fromEntries(Object.entries(report.vulnerabilities||{}).filter(([k,v])=>v.severity==='critical'))})+'AUDIT_END');
+          console.log('LOCK_PATCH_START'+JSON.stringify(changed)+'LOCK_PATCH_END');
+          console.log('PACKAGE_START'+JSON.stringify(JSON.parse(fs.readFileSync('package.json','utf8')))+'PACKAGE_END');
+          NODE
