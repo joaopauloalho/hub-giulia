@@ -64,7 +64,12 @@ test('schema v5 preserves intolerance answers and promotes compatible schema-4 d
     'intolerancia_lactose',
     'doenca_celiaca_sensibilidade_gluten',
     'outras_intolerancias_restricoes',
+    'alergias_observacoes_adicionais',
   ]);
+  const keys = schema.sections?.flatMap(section => section.fields?.map(field => field.key) ?? []) ?? [];
+  expect(keys).toContain('acne');
+  expect(keys).toContain('ultima_limpeza_pele');
+  for (const obsolete of ['ansioso', 'estressado', 'intestino_regular', 'frituras', 'tipo_parto']) expect(keys).not.toContain(obsolete);
 
   const snapshot = version?.answers_snapshot as { surgical_history?: Record<string, unknown> };
   expect(snapshot.surgical_history?.intolerancia_lactose).toBe(true);
