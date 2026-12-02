@@ -9,10 +9,10 @@ import {
   type AnamnesisSignatureVerificationMethod,
   type PublicAnamnesisSignaturePayload,
 } from '../../lib/anamnesisSignature';
+import { visibleSummarySections, displaySummaryValue, type SummarySection } from '../../lib/anamnesisCatalog';
 import './anamnesis-signature.css';
 
 type SchemaField = { key?: string; label?: string; type?: string; detail_key?: string; options?: string[] };
-type SchemaSection = { key?: string; title?: string; fields?: SchemaField[] };
 
 function source(snapshot: Record<string, unknown>, section: string) {
   if (section === 'conditions') return (snapshot.conditions ?? {}) as Record<string, unknown>;
@@ -191,10 +191,11 @@ export function AnamnesisSignaturePage() {
     }
   };
 
-  const sections = useMemo(
-    () => ((payload?.form_schema_snapshot?.sections ?? []) as SchemaSection[]).filter(section => Array.isArray(section.fields)),
-    [payload?.form_schema_snapshot],
-  );
+  const modernCatalog = payload?.form_schema_snapshot?.catalog_revision === '2026-12-01';
+  const sections = useMemo(() => {
+    const stored = ((payload?.form_schema_snapshot?.sections ?? []) as SummarySection[]).filter(section => Array.isArray(section.fields));
+    return modernCatalog ? visibleSummarySections(payload?.answers_snapshot ?? {}, stored) : stored;
+  }, [payload?.form_schema_snapshot, payload?.answers_snapshot, modernCatalog]);
   const snapshot = payload?.answers_snapshot ?? {};
 
   if (loading) return <main className="public-anamnesis-sign"><div className="public-sign-card">Preparando sua anamnese…</div></main>;
@@ -213,7 +214,7 @@ export function AnamnesisSignaturePage() {
       <section className="public-sign-document" aria-label="Conteúdo da anamnese">
         <div className="public-sign-intro"><strong>Confira suas informações</strong><p>Leia o conteúdo abaixo e confirme se ele representa corretamente o que foi informado à clínica.</p></div>
         <nav className="public-sign-section-nav" aria-label="Ir para seção">{sections.map((section, index) => <button type="button" key={`${section.key ?? index}`} onClick={() => document.getElementById(`public-section-${section.key ?? index}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{section.title ?? 'Seção'}</button>)}</nav>
-        {sections.map((section, index) => <article id={`public-section-${section.key ?? index}`} key={`${section.key ?? index}`}><h2>{section.title ?? 'Seção'}</h2>{(section.fields ?? []).map((field, i) => <div className="public-sign-row" key={`${field.key ?? i}`}><span>{field.label ?? field.key}</span><strong>{display(snapshot, section.key ?? '', field)}</strong></div>)}</article>)}
+        {sections.map((section, index) => <article id={`public-section-${section.key ?? index}`} key={`${section.key ?? index}`}><h2>{section.title ?? 'Seção'}</h2>{(section.fields ?? []).map((field, i) => <div className="public-sign-row" key={`${field.key ?? i}`}><span>{field.label ?? field.key}</span><strong>{modernCatalog ? displaySummaryValue(snapshot, section.key ?? '', field) : display(snapshot, section.key ?? '', field)}</strong></div>)}</article>)}
         <div className="public-sign-integrity">Identificador de integridade: {payload?.content_sha256?.slice(0, 16)}…</div>
       </section>
 

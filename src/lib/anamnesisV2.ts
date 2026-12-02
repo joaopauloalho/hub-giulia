@@ -135,9 +135,7 @@ export const emptyAnamnesisDraft = (): AnamnesisDraft => ({
 });
 
 function sanitizeAesthetics(aesthetics: ClinicalAnswerMap | null | undefined): ClinicalAnswerMap {
-  const next = { ...(aesthetics ?? {}) };
-  delete next.ultima_limpeza_pele;
-  return next;
+  return { ...(aesthetics ?? {}) };
 }
 
 export function currentRowToDraft(row: AnamnesisCurrentRow | null): AnamnesisDraft {

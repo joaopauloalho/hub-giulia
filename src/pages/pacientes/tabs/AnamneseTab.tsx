@@ -14,10 +14,11 @@ import type { AnamnesisCurrentRow, AnamnesisVersion } from '../../../lib/anamnes
 import { summarizeAnamnesisChildren } from '../../../lib/anamnesisChildren';
 import { useToast } from '../../../hooks/useToast';
 import { Modal } from '../../../components/ui/Modal';
+import { visibleSummarySections, displaySummaryValue } from '../../../lib/anamnesisCatalog';
 import '../anamnese-signature-flow.css';
 
 interface Props { patientId: string; }
-type SchemaField = { key?: string; label?: string; type?: string; detail_key?: string };
+type SchemaField = { key?: string; label?: string; type?: string; detail_key?: string; when?: string; options?: string[] };
 type SchemaSection = { key?: string; title?: string; fields?: SchemaField[] };
 type GeneratedLink = { url: string; mode: Exclude<AnamnesisSignatureDeliveryMode, 'legacy'>; expiresAt: string };
 
@@ -117,14 +118,15 @@ function displayValue(snapshot: Record<string, unknown>, sectionKey: string, fie
   return String(value);
 }
 
-function HistoricalVersion({ version }: { version: AnamnesisVersion }) {
+function HistoricalVersion({ version, currentSummary = false }: { version: AnamnesisVersion; currentSummary?: boolean }) {
   const schemaSections = ((version.form_schema_snapshot.sections ?? []) as SchemaSection[]).filter(section => Array.isArray(section.fields));
-  const sections = withClinicalSummarySupplements(version.answers_snapshot, schemaSections);
+  const modernCatalog = version.form_schema_snapshot.catalog_revision === '2026-12-01';
+  const sections = currentSummary ? visibleSummarySections(version.answers_snapshot) : modernCatalog ? visibleSummarySections(version.answers_snapshot, schemaSections) : withClinicalSummarySupplements(version.answers_snapshot, schemaSections);
   return <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
-    <div className="page-sub">Documento somente leitura · schema {version.form_schema_version}{version.migration_source === 'legacy' ? ' · migrado do modelo anterior' : ''}</div>
+    <div className="page-sub">{currentSummary ? 'Resumo clínico · perguntas do formulário atual' : 'Documento somente leitura · schema ' + version.form_schema_version}{version.migration_source === 'legacy' ? ' · migrado do modelo anterior' : ''}</div>
     {sections.map((section, index) => <div className="card" key={`${section.key ?? index}`} style={{ padding: 12 }}><strong style={{ display: 'block', marginBottom: 8 }}>{section.title ?? 'Seção'}</strong><div style={{ display: 'grid', gap: 6 }}>{(section.fields ?? []).map((field, i) => {
-      const stacked = LONG_SUMMARY_FIELDS.has(field.key ?? '');
-      return <div key={`${field.key ?? i}`} style={{ display: 'grid', gridTemplateColumns: stacked ? '1fr' : 'minmax(150px,.8fr) minmax(0,1.2fr)', gap: stacked ? 4 : 10, borderBottom: '1px solid var(--border)', paddingBottom: 6 }}><span className="page-sub">{field.label ?? field.key}</span><span style={{ fontSize: 13, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{displayValue(version.answers_snapshot, section.key ?? '', field)}</span></div>;
+      const stacked = LONG_SUMMARY_FIELDS.has(field.key ?? '') || field.type === 'long_text';
+      return <div key={`${field.key ?? i}`} style={{ display: 'grid', gridTemplateColumns: stacked ? '1fr' : 'minmax(150px,.8fr) minmax(0,1.2fr)', gap: stacked ? 4 : 10, borderBottom: '1px solid var(--border)', paddingBottom: 6 }}><span className="page-sub">{field.label ?? field.key}</span><span style={{ fontSize: 13, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{currentSummary || modernCatalog ? displaySummaryValue(version.answers_snapshot, section.key ?? '', field) : displayValue(version.answers_snapshot, section.key ?? '', field)}</span></div>;
     })}</div></div>)}
   </div>;
 }
@@ -138,6 +140,7 @@ export function AnamneseTab({ patientId }: Props) {
   const [links, setLinks] = useState<AnamnesisSignatureLinkRow[]>([]);
   const [signatures, setSignatures] = useState<AnamnesisSignatureRow[]>([]);
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
+  const [showOriginal, setShowOriginal] = useState(false);
   const [generatedLink, setGeneratedLink] = useState<GeneratedLink | null>(null);
   const [signatureModalOpen, setSignatureModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -165,7 +168,8 @@ export function AnamneseTab({ patientId }: Props) {
       setLinks((linksResult.data ?? []) as AnamnesisSignatureLinkRow[]);
       setSignatures((signaturesResult.data ?? []) as AnamnesisSignatureRow[]);
       const requested = Number(searchParams.get('version') ?? 0);
-      setSelectedVersionId(nextVersions.find(version => version.version_number === requested)?.id ?? null);
+      setSelectedVersionId(nextVersions.find(version => version.version_number === requested)?.id ?? nextVersions[0]?.id ?? null);
+      setShowOriginal(requested > 0);
     } catch {
       setError('Não foi possível carregar a anamnese.');
     } finally {
@@ -258,6 +262,7 @@ export function AnamneseTab({ patientId }: Props) {
   const showLatestSignedVersion = () => {
     if (!latest) return;
     setSelectedVersionId(latest.id);
+    setShowOriginal(true);
     window.setTimeout(() => document.getElementById('anamnesis-history')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   };
 
@@ -289,7 +294,7 @@ export function AnamneseTab({ patientId }: Props) {
       {versions.length === 0 ? <p className="page-sub" style={{ marginTop: 8 }}>Nenhuma versão concluída ainda.</p> : <div style={{ display: 'grid', gap: 7, marginTop: 10 }}>{versions.map(version => {
         const open = selectedVersionId === version.id;
         const signed = signatures.some(signature => signature.anamnesis_version_id === version.id);
-        return <div key={version.id} style={{ border: '1px solid var(--border)', borderRadius: 9, overflow: 'hidden' }}><button type="button" onClick={() => setSelectedVersionId(open ? null : version.id)} style={{ width: '100%', minHeight: 48, display: 'flex', alignItems: 'center', gap: 8, padding: '9px 11px', border: 0, background: 'var(--bg-2)', color: 'var(--text)', textAlign: 'left', cursor: 'pointer' }}><div style={{ flex: 1 }}><strong>Versão {version.version_number}</strong><div className="page-sub">{dateTime(version.completed_at)}{version.migration_source === 'legacy' ? ' · legado preservado' : ''}{signed ? ' · assinada' : ''}</div></div>{open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</button>{open && <div style={{ padding: '0 10px 10px' }}><HistoricalVersion version={version} /></div>}</div>;
+        return <div key={version.id} style={{ border: '1px solid var(--border)', borderRadius: 9, overflow: 'hidden' }}><button type="button" onClick={() => { setSelectedVersionId(open ? null : version.id); setShowOriginal(false); }} style={{ width: '100%', minHeight: 48, display: 'flex', alignItems: 'center', gap: 8, padding: '9px 11px', border: 0, background: 'var(--bg-2)', color: 'var(--text)', textAlign: 'left', cursor: 'pointer' }}><div style={{ flex: 1 }}><strong>Versão {version.version_number}</strong><div className="page-sub">{dateTime(version.completed_at)}{version.migration_source === 'legacy' ? ' · legado preservado' : ''}{signed ? ' · assinada' : ''}</div></div>{open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</button>{open && <div style={{ padding: '0 10px 10px' }}>{version.id === latest?.id && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowOriginal(value => !value)}>{showOriginal ? 'Ver resumo atual' : 'Ver documento histórico'}</button>}<HistoricalVersion version={version} currentSummary={version.id === latest?.id && !showOriginal} /></div>}</div>;
       })}</div>}
     </div>
 
