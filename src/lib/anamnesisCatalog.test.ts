@@ -3,7 +3,7 @@ import migration from '../../supabase/migrations/20261201231000_anamnesis_align_
 import { CURRENT_ANAMNESIS_SCHEMA, visibleSummarySections, displaySummaryValue, CONDITIONS, ALLERGIES, INTOLERANCES, HISTORY, HISTORY_SIMPLE, FOOD, ROUTINE, PROCEDURES } from './anamnesisCatalog';
 
 describe('Resumo clínico atual', () => {
-  const fields = CURRENT_ANAMNESIS_SCHEMA.sections.flatMap(section => section.fields);
+  const fields = CURRENT_ANAMNESIS_SCHEMA.sections.flatMap(section => section.fields ?? []);
   const byKey = (key: string) => fields.find(field => field.key === key)!;
   it('matches SQL snapshot and active editor question groups', () => {
     expect(JSON.parse(migration.split('$catalog$')[1])).toEqual(CURRENT_ANAMNESIS_SCHEMA);

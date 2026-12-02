@@ -57,7 +57,7 @@ export const PROCEDURES = [
 
 export type SummaryField = { key?: string; label?: string; type?: string; detail_key?: string; when?: string; options?: string[] };
 export type SummarySection = { key?: string; title?: string; fields?: SummaryField[] };
-export const CURRENT_ANAMNESIS_SCHEMA = {
+export const CURRENT_ANAMNESIS_SCHEMA: { version: number; catalog_revision: string; sections: SummarySection[] } = {
   "version": 5,
   "catalog_revision": "2026-12-01",
   "sections": [
@@ -559,7 +559,7 @@ export const CURRENT_ANAMNESIS_SCHEMA = {
       ]
     }
   ]
-} satisfies { version: number; catalog_revision: string; sections: SummarySection[] };
+};
 
 function area(snapshot: Record<string, unknown>, section: string) {
   const key = section === 'conditions' ? 'conditions' : ['allergies','intolerances','medical_history','womens_health'].includes(section) ? 'surgical_history' : ['food','routine'].includes(section) ? 'habits' : ['procedures','skin_review'].includes(section) ? 'aesthetics' : '';

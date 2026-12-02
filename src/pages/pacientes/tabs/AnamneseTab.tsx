@@ -18,7 +18,7 @@ import { visibleSummarySections, displaySummaryValue } from '../../../lib/anamne
 import '../anamnese-signature-flow.css';
 
 interface Props { patientId: string; }
-type SchemaField = { key?: string; label?: string; type?: string; detail_key?: string };
+type SchemaField = { key?: string; label?: string; type?: string; detail_key?: string; when?: string; options?: string[] };
 type SchemaSection = { key?: string; title?: string; fields?: SchemaField[] };
 type GeneratedLink = { url: string; mode: Exclude<AnamnesisSignatureDeliveryMode, 'legacy'>; expiresAt: string };
 
@@ -120,12 +120,13 @@ function displayValue(snapshot: Record<string, unknown>, sectionKey: string, fie
 
 function HistoricalVersion({ version, currentSummary = false }: { version: AnamnesisVersion; currentSummary?: boolean }) {
   const schemaSections = ((version.form_schema_snapshot.sections ?? []) as SchemaSection[]).filter(section => Array.isArray(section.fields));
-  const sections = currentSummary ? visibleSummarySections(version.answers_snapshot) : withClinicalSummarySupplements(version.answers_snapshot, schemaSections);
+  const modernCatalog = version.form_schema_snapshot.catalog_revision === '2026-12-01';
+  const sections = currentSummary ? visibleSummarySections(version.answers_snapshot) : modernCatalog ? visibleSummarySections(version.answers_snapshot, schemaSections) : withClinicalSummarySupplements(version.answers_snapshot, schemaSections);
   return <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
     <div className="page-sub">{currentSummary ? 'Resumo clínico · perguntas do formulário atual' : 'Documento somente leitura · schema ' + version.form_schema_version}{version.migration_source === 'legacy' ? ' · migrado do modelo anterior' : ''}</div>
     {sections.map((section, index) => <div className="card" key={`${section.key ?? index}`} style={{ padding: 12 }}><strong style={{ display: 'block', marginBottom: 8 }}>{section.title ?? 'Seção'}</strong><div style={{ display: 'grid', gap: 6 }}>{(section.fields ?? []).map((field, i) => {
-      const stacked = LONG_SUMMARY_FIELDS.has(field.key ?? '');
-      return <div key={`${field.key ?? i}`} style={{ display: 'grid', gridTemplateColumns: stacked ? '1fr' : 'minmax(150px,.8fr) minmax(0,1.2fr)', gap: stacked ? 4 : 10, borderBottom: '1px solid var(--border)', paddingBottom: 6 }}><span className="page-sub">{field.label ?? field.key}</span><span style={{ fontSize: 13, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{currentSummary ? displaySummaryValue(version.answers_snapshot, section.key ?? '', field) : displayValue(version.answers_snapshot, section.key ?? '', field)}</span></div>;
+      const stacked = LONG_SUMMARY_FIELDS.has(field.key ?? '') || field.type === 'long_text';
+      return <div key={`${field.key ?? i}`} style={{ display: 'grid', gridTemplateColumns: stacked ? '1fr' : 'minmax(150px,.8fr) minmax(0,1.2fr)', gap: stacked ? 4 : 10, borderBottom: '1px solid var(--border)', paddingBottom: 6 }}><span className="page-sub">{field.label ?? field.key}</span><span style={{ fontSize: 13, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{currentSummary || modernCatalog ? displaySummaryValue(version.answers_snapshot, section.key ?? '', field) : displayValue(version.answers_snapshot, section.key ?? '', field)}</span></div>;
     })}</div></div>)}
   </div>;
 }
