@@ -6,6 +6,7 @@ import { useAnamneseDraftV2 } from '../../hooks/useAnamneseDraftV2';
 import { validateAnamnesisForCompletion, type AnamnesisSaveStatus, type ClinicalAnswerMap } from '../../lib/anamnesisV2';
 import { MedicationAutocomplete } from '../../components/clinical/MedicationAutocomplete';
 import { MAX_ANAMNESIS_CHILDREN, parseAnamnesisChildren, resizeAnamnesisChildren, updateAnamnesisChild } from '../../lib/anamnesisChildren';
+import { CONDITIONS, ALLERGIES, INTOLERANCES, HISTORY, HISTORY_SIMPLE, FOOD, ROUTINE, PROCEDURES } from '../../lib/anamnesisCatalog';
 import './anamnese.css';
 import './anamnese391.css';
 
@@ -13,60 +14,6 @@ const SECTIONS = [
   ['conditions', 'Condições'], ['medications', 'Medicamentos'], ['allergies', 'Alergias'], ['history', 'Histórico médico'],
   ['womens-health', 'Saúde feminina'], ['food', 'Alimentação'], ['routine', 'Hábitos / rotina'], ['procedures', 'Procedimentos'],
   ['skin-review', 'Pele e recomendações'], ['review', 'Revisão'],
-] as const;
-
-const CONDITIONS = [
-  ['hipertensao', 'Hipertensão'], ['hipotensao', 'Hipotensão'], ['diabetes', 'Diabetes'], ['cancer', 'Câncer'],
-  ['problemas_cardiacos', 'Problemas cardíacos'], ['disfuncao_renal', 'Disfunção renal'], ['problemas_vasculares', 'Problemas vasculares'],
-  ['epilepsia', 'Epilepsia'], ['problemas_respiratorios', 'Problemas respiratórios'], ['problemas_tireoide', 'Problemas de tireoide'],
-  ['problemas_coagulacao', 'Problemas de coagulação'], ['marcapasso', 'Marcapasso'], ['fumante', 'Fumante'], ['hiv_aids', 'HIV/AIDS'], ['hepatite', 'Hepatite'],
-] as const;
-
-const ALLERGIES = [
-  ['alergia_medicamento', 'Alergia a medicamento?', 'alergia_medicamento_detalhe', 'Descreva medicamento e reação'],
-  ['alergia_frutos_mar', 'Alergia a frutos do mar?', 'alergia_frutos_mar_detalhe', 'Descreva'],
-  ['alergia_abelha', 'Alergia a picada de abelha/insetos?', 'alergia_abelha_detalhe', 'Descreva a reação'],
-  ['outras_alergias', 'Outras alergias?', 'outras_alergias_detalhe', 'Descreva'],
-] as const;
-
-const INTOLERANCES = [
-  ['intolerancia_lactose', 'Intolerância à lactose?', 'intolerancia_lactose_detalhe', 'Descreva sintomas ou observações'],
-  ['doenca_celiaca_sensibilidade_gluten', 'Doença celíaca ou sensibilidade ao glúten?', 'doenca_celiaca_sensibilidade_gluten_detalhe', 'Descreva'],
-  ['outras_intolerancias_restricoes', 'Alguma outra intolerância/restrição alimentar?', 'outras_intolerancias_restricoes_detalhe', 'Descreva'],
-] as const;
-
-const HISTORY = [
-  ['recebeu_anestesia', 'Já recebeu anestesia alguma vez?', 'recebeu_anestesia_detalhe', 'Conte qual anestesia/procedimento e se teve alguma reação.'],
-  ['cirurgias_recentes', 'Cirurgias recentes', 'cirurgias_recentes_detalhe', 'Qual / quando?'],
-  ['protese_metalica', 'Prótese metálica', 'protese_metalica_regiao', 'Região / contexto'],
-  ['desmaios', 'Desmaios/convulsões', 'desmaio_porque', 'Contexto'],
-  ['herpes', 'Herpes', 'herpes_detalhe', 'Frequência / contexto'],
-  ['tratamento_medico', 'Em tratamento médico', 'tratamento_medico_detalhe', 'Qual tratamento?'],
-  ['acne', 'Tem acne?', 'acne_detalhe', 'Descreva'],
-] as const;
-
-const HISTORY_SIMPLE = [
-  ['enxaqueca', 'Enxaqueca'],
-] as const;
-
-const FOOD = [
-  ['leite_derivados', 'Leite e derivados', 'leite_derivados_frequencia'], ['doces', 'Açúcar / doces', 'doces_frequencia'],
-  ['refrigerante', 'Refrigerante', 'refrigerante_frequencia'], ['fast_food', 'Junk food (comida porcaria)', 'fast_food_frequencia'],
-  ['bebidas_alcoolicas', 'Bebidas alcoólicas', 'bebidas_alcoolicas_frequencia'],
-] as const;
-
-const ROUTINE = [
-  ['alimentacao_especial', 'Segue alguma dieta específica?', 'alimentacao_especial_qual', 'Qual dieta?'],
-  ['suplemento', 'Faz uso de suplementos?', 'suplemento_quais', 'Qual(is)?'],
-  ['atividade_fisica', 'Pratica atividade física?', 'atividade_fisica_detalhe', 'Tipo / frequência'],
-] as const;
-
-const PROCEDURES = [
-  ['limpeza_pele', 'Limpeza de pele', 'limpeza_pele_data'], ['microagulhamento', 'Microagulhamento', 'microagulhamento_data'],
-  ['peeling', 'Peeling', 'peeling_detalhe'], ['laser', 'Laser', 'laser_detalhe'], ['toxina_botulinica', 'Toxina botulínica', 'toxina_botulinica_data'],
-  ['fios_sustentacao', 'Fios de sustentação', 'fios_sustentacao_data'], ['preenchimento_hialuronico', 'Preenchimento com ácido hialurônico', 'preenchimento_hialuronico_data'],
-  ['bioestimulador', 'Bioestimulador', 'bioestimulador_data'], ['plastica_facial', 'Plástica facial', 'plastica_facial_detalhe'],
-  ['pmma', 'PMMA', 'pmma_regiao'], ['outros_tratamentos', 'Outros tratamentos estéticos', 'outros_tratamentos_detalhe'],
 ] as const;
 
 function saveStatusLabel(status: AnamnesisSaveStatus, savedAt?: string | null) {

@@ -30,7 +30,7 @@ describe('Anamnese clinical UX v4', () => {
     expect(ANAMNESIS_AUTOSAVE_MS).toBeLessThanOrEqual(300);
   });
 
-  it('preserva texto/status legado sem fabricar resposta clínica e remove Última LP da edição atual', () => {
+  it('preserva texto/status legado sem fabricar resposta clínica e preserva Última LP da edição atual', () => {
     const base = {
       id:'a',patient_id:'p',user_id:'u',conditions:{},medications:'Medicamento legado',medications_status:null,
       allergies:null,allergies_status:null,surgical_history:{ tpm: true, tpm_o_que_faz: 'Legado' },habits:{},aesthetics:{ limpeza_pele_data:'2025-08-12', ultima_limpeza_pele:'há 2 meses' },
@@ -40,8 +40,8 @@ describe('Anamnese clinical UX v4', () => {
     expect(draft.medicationsStatus).toBe('reported');
     expect(draft.surgicalHistory.tpm).toBe(true);
     expect(draft.aesthetics.limpeza_pele_data).toBe('2025-08-12');
-    expect(draft.aesthetics.ultima_limpeza_pele).toBeUndefined();
-    expect((draftToRpcAnswers(draft).aesthetics as Record<string, unknown>).ultima_limpeza_pele).toBeUndefined();
+    expect(draft.aesthetics.ultima_limpeza_pele).toBe('há 2 meses');
+    expect((draftToRpcAnswers(draft).aesthetics as Record<string, unknown>).ultima_limpeza_pele).toBe('há 2 meses');
     expect(currentRowToDraft({...base,medications:null}).medicationsStatus).toBeNull();
   });
 
