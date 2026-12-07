@@ -7,10 +7,12 @@ import { useHoje } from '../../hooks/useHoje';
 import { useToast } from '../../hooks/useToast';
 import { Skeleton } from '../../components/ui/Skeleton';
 import '../simple/simple.css';
+import { DailyContacts } from './DailyContacts';
 
 const SECTIONS = [
+  { key: 'crm', title: 'Pendências do CRM', hint: 'Propostas, negociações e contatos programados' },
+  { key: 'clinical', title: 'Retornos clínicos', hint: 'Sugestões recentes, ainda não realizadas ou agendadas' },
   { key: 'lancar', title: 'Lançar', hint: 'Visitas sem atendimento' },
-  { key: 'chamar', title: 'Chamar', hint: 'Retorno, follow-up e aniversário' },
   { key: 'cobrar', title: 'Cobrar', hint: 'Pagamentos em aberto' },
 ] as const;
 
@@ -23,10 +25,10 @@ export function HojePage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const expanded = searchParams.get('lista');
-  const { today, loading, launch, call, charge, refresh } = useHoje();
+  const { today, loading, launch, clinical, crm, charge, refresh } = useHoje();
   const { toast } = useToast();
   const [busyId, setBusyId] = useState<string | null>(null);
-  const sections = { lancar: launch, chamar: call, cobrar: charge };
+  const sections = { lancar: launch, crm, clinical, cobrar: charge };
 
   const openRow = async (row: HojeRow) => {
     if (row.action === 'whatsapp') {
@@ -58,25 +60,26 @@ export function HojePage() {
       </div>
       <Link className="btn btn--ghost btn--sm" to="/agenda">Agenda</Link>
     </header>
+    <DailyContacts />
     {loading ? <div className="simple-list"><Skeleton height={72} /><Skeleton height={72} /><Skeleton height={72} /></div> : SECTIONS.map(section => {
       const data = sections[section.key];
       const shown = previewRows(data.rows, 5, expanded === section.key);
       return <section key={section.key} className="simple-section" aria-labelledby={`hoje-${section.key}`}>
         <div className="simple-section__head">
           <div>
-            <h2 id={`hoje-${section.key}`}>{section.title}</h2>
+            <h2 id={`hoje-${section.key}`}>{section.title} · {data.rows.length}</h2>
             <p className="page-sub">{section.hint}</p>
           </div>
           {data.rows.length > 5 && expanded !== section.key && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setSearchParams({ lista: section.key })}>Ver todos</button>}
           {expanded === section.key && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setSearchParams({})}>Voltar</button>}
         </div>
-        {data.error ? <div className="card simple-empty" role="alert">{data.error}</div> : shown.rows.length === 0 ? <div className="card simple-empty"><span className="page-sub">{section.key === 'lancar' ? 'Nada para lançar.' : section.key === 'chamar' ? 'Ninguém para chamar agora.' : 'Nada para cobrar.'}</span></div> : <div className="simple-list">
+        {data.error ? <div className="card simple-empty" role="alert">{data.error}</div> : shown.rows.length === 0 ? <div className="card simple-empty"><span className="page-sub">{section.key === 'lancar' ? 'Nada para lançar.' : section.key === 'crm' ? 'Nenhuma pendência do CRM.' : section.key === 'clinical' ? 'Nenhum retorno clínico recente para avaliar.' : 'Nada para cobrar.'}</span></div> : <div className="simple-list">
           {shown.rows.map(row => <article key={row.id} className="card simple-row">
             <div className="simple-row__body"><strong>{row.name}</strong><span className="page-sub">{row.detail}</span></div>
             <button type="button" className="btn btn--primary btn--sm" disabled={busyId === row.id} onClick={() => void openRow(row)}>{row.actionLabel}</button>
           </article>)}
         </div>}
-        {section.key === 'chamar' && <p className="page-sub" style={{ marginTop: 8 }}><Link to="/aniversarios">Aniversários da semana</Link></p>}
+        {section.key === 'clinical' && <p className="page-sub" style={{ marginTop: 8 }}><Link to="/retornos">Ver retornos e histórico</Link></p>}
       </section>;
     })}
     <p className="page-sub" style={{ marginTop: 28 }}><Link to="/dashboard">Desempenho do mês</Link></p>
