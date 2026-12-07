@@ -3,6 +3,7 @@ import {
   classifyReturnOperation,
   classifyReturnWindow,
   returnNeedsAttention,
+  isArchivedReturn,
 } from './returnStatus';
 
 describe('returnStatus', () => {
@@ -63,5 +64,23 @@ describe('returnStatus', () => {
       windowEnd: '2026-08-22',
       dismissedAt: '2026-08-16T12:00:00Z',
     }, '2026-08-16')).toBe(false);
+  });
+});
+
+describe('daily clinical suggestions', () => {
+  const old = { windowStart: '2026-06-01', windowEnd: '2026-06-05' };
+  it('archives stale suggestions after 30 days without marking them clinically complete', () => {
+    expect(isArchivedReturn(old, '2026-07-05')).toBe(false);
+    expect(isArchivedReturn(old, '2026-07-06')).toBe(true);
+    expect(isArchivedReturn(old, '2026-12-07')).toBe(true);
+  });
+  it('preserves long interval suggestions before their due date and scheduled returns', () => {
+    expect(isArchivedReturn({ windowStart: '2027-03-07', windowEnd: '2027-03-07' }, '2026-12-07')).toBe(false);
+    expect(isArchivedReturn({ ...old, appointmentId: 'a', appointmentStatus: 'confirmado' }, '2026-12-07')).toBe(false);
+  });
+  it('keeps completed and dismissed returns in their own history and recognizes no-show', () => {
+    expect(isArchivedReturn({ ...old, completedAt: '2026-06-05' }, '2026-12-07')).toBe(false);
+    expect(isArchivedReturn({ ...old, dismissedAt: '2026-06-05' }, '2026-12-07')).toBe(false);
+    expect(classifyReturnOperation({ ...old, appointmentId: 'a', appointmentStatus: 'nao_compareceu' })).toBe('open');
   });
 });

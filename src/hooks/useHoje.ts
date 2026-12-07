@@ -33,6 +33,8 @@ export function useHoje() {
   const [loading, setLoading] = useState(true);
   const [launch, setLaunch] = useState<Section<HojeRow>>(empty);
   const [call, setCall] = useState<Section<HojeRow>>(empty);
+  const [clinical, setClinical] = useState<Section<HojeRow>>(empty);
+  const [crm, setCrm] = useState<Section<HojeRow>>(empty);
   const [charge, setCharge] = useState<Section<HojeRow>>(empty);
 
   const refresh = useCallback(async () => {
@@ -40,9 +42,10 @@ export function useHoje() {
     const now = new Date();
     const todayIso = clinicTodayIso(now);
     setToday(todayIso);
+    const clinicalCutoff = addDays(todayIso, -30);
     const since = `${addDays(todayIso, -14)}T00:00:00-03:00`;
 
-    const [visitResult, returnResult, followResult, peopleResult, templateResult, procedurePayResult, pixResult, packagePayResult] = await Promise.all([
+    const [visitResult, returnResult, followResult, peopleResult, templateResult, procedurePayResult, pixResult, packagePayResult, crmResult] = await Promise.all([
       loadVisits(since, now),
       supabase.rpc('list_procedure_returns_v2'),
       loadFollowups(todayIso),
@@ -51,6 +54,7 @@ export function useHoje() {
       supabase.from('procedure_payments').select(POSTGREST_SELECT.financeScheduledPayments).is('paid_at', null),
       supabase.from('pix_installments').select(POSTGREST_SELECT.financePixPending).is('paid_at', null),
       loadUnpaidPackages(),
+      loadCrmRows(),
     ]);
 
     if (visitResult.error) setLaunch({ rows: [], error: 'Não foi possível ver as visitas sem atendimento.' });
@@ -67,7 +71,7 @@ export function useHoje() {
     const returns: CallReturn[] = ((returnResult.data ?? []) as Array<Record<string, string | null>>).flatMap(row => {
       if (row.completed_at || row.dismissed_at) return [];
       if (row.appointment_id && !['cancelado', 'nao_compareceu'].includes(row.appointment_status ?? '')) return [];
-      if (!row.window_start || row.window_start > todayIso) return [];
+      if (!row.window_start || row.window_start > todayIso || !row.window_end || row.window_end < clinicalCutoff) return [];
       return [{
         id: row.id ?? '',
         patientId: row.patient_id,
@@ -83,6 +87,8 @@ export function useHoje() {
       if (birthdayTiming(person.birth_date, todayIso) !== 'today') return [];
       return [{ patientId: person.id, name: person.name, phone: person.phone }];
     });
+    setClinical({ rows: buildCallRows({ returns, followups: [], birthdays: [], todayIso }), error: returnResult.error ? 'Não foi possível carregar os retornos clínicos.' : null });
+    setCrm(crmResult);
     setCall({
       rows: callError ? [] : buildCallRows({
         returns,
@@ -119,7 +125,7 @@ export function useHoje() {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
-  return { today, loading, launch, call, charge, refresh };
+  return { today, loading, launch, call, clinical, crm, charge, refresh };
 }
 
 async function loadVisits(since: string, now: Date): Promise<{ visits: LaunchVisit[]; error: boolean }> {
@@ -204,4 +210,33 @@ async function loadUnpaidPackages(): Promise<{ rows: Array<{ patientId: string; 
     }),
     error: false,
   };
+}
+
+async function loadCrmRows(): Promise<Section<HojeRow>> {
+  try {
+    type Opportunity = { key: string; type: string; label: string; route: string; due_date: string | null };
+    type Person = { display_name: string; patient_id: string | null; phone: string | null; opportunities: Opportunity[] };
+    const result = new Map<string, HojeRow>();
+    for (const category of ['followup', 'proposal']) {
+      for (let offset = 0; ; offset += 100) {
+        const { data, error } = await supabase.rpc('list_relationship_opportunities_v2', {
+          p_category: category, p_search: null, p_include_snoozed: false, p_limit: 100, p_offset: offset,
+        });
+        if (error) throw error;
+        const people = (data ?? []) as Person[];
+        for (const person of people) for (const opportunity of person.opportunities ?? []) {
+          if (opportunity.type !== category) continue;
+          result.set(opportunity.key, {
+            id: opportunity.key, name: person.display_name, detail: opportunity.label,
+            action: 'patient', actionLabel: 'Abrir CRM', phone: person.phone,
+            patientId: person.patient_id, returnId: null, message: null, href: opportunity.route || '/crm',
+          });
+        }
+        if (people.length < 100) break;
+      }
+    }
+    return { rows: [...result.values()], error: null };
+  } catch {
+    return { rows: [], error: 'Não foi possível carregar as pendências do CRM.' };
+  }
 }
