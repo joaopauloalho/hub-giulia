@@ -2,7 +2,7 @@
 -- Return registration initially creates an ordinary procedure and only then marks it as a return.
 -- Dismiss generated suggestions in the same transaction, without touching explicitly scheduled/contacted ones.
 create or replace function public.dismiss_generated_return_suggestions_v1()
-returns trigger language plpgsql security definer set search_path = '' as $
+returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   if (select auth.uid()) is distinct from new.user_id then return new; end if;
   if new.attendance_type = 'return' and old.attendance_type is distinct from new.attendance_type then
@@ -19,13 +19,13 @@ create trigger trg_dismiss_generated_return_suggestions after update of attendan
 for each row execute function public.dismiss_generated_return_suggestions_v1();
 
 -- Also skip return rows that are already typed before item insertion.
-do $
+do $$
 declare v_def text; v_old constant text := 'if not found then return new; end if; select * into v_service';
 begin
  v_def := pg_get_functiondef('public.generate_return_from_procedure_item()'::regprocedure);
  if position(v_old in v_def)=0 then raise exception 'Unexpected return generator definition'; end if;
  execute replace(v_def,v_old,'if not found or v_procedure.attendance_type = ''return'' then return new; end if; select * into v_service');
-end $;
+end $$;
 
 -- Repair only objectively generated, unacted-on duplicates.
 update public.procedure_returns r set dismissed_at=now(), dismissed_reason='Retorno gerado automaticamente a partir de outro retorno'
