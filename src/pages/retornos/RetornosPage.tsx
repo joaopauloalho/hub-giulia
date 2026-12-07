@@ -4,7 +4,7 @@ import { Clock3, Search } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { buildWhatsAppUrl } from '../../lib/whatsapp';
 import { returnWhatsappMessage } from '../../lib/returnContact';
-import { clinicTodayIso } from '../../lib/returnStatus';
+import { clinicTodayIso, daysBetweenIso } from '../../lib/returnStatus';
 import { agendaRange, clinicLocalToIso, clinicTime } from '../../lib/agendaTime';
 import { useRetornos, type RetornoInfo } from '../../hooks/useRetornos';
 import { useAgenda } from '../../hooks/useAgenda';
@@ -14,11 +14,11 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { RetornoCard } from './RetornoCard';
 import { ReturnScheduleDrawer } from './ReturnScheduleDrawer';
 
-type Filter = 'all' | 'in_window' | 'overdue' | 'upcoming' | 'scheduled' | 'completed';
+type Filter = 'all' | 'in_window' | 'overdue' | 'upcoming' | 'scheduled' | 'completed' | 'history';
 const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: 'all', label: 'Todos' }, { value: 'in_window', label: 'Na janela' },
   { value: 'overdue', label: 'Atrasados' }, { value: 'upcoming', label: 'Próximos' },
-  { value: 'scheduled', label: 'Agendados' }, { value: 'completed', label: 'Concluídos' },
+  { value: 'scheduled', label: 'Agendados' }, { value: 'completed', label: 'Concluídos' }, { value: 'history', label: 'Histórico antigo' },
 ];
 
 function EmptyState({ title, detail }: { title: string; detail: string }) {
@@ -55,8 +55,11 @@ export function RetornosPage() {
     return true;
   }), [retornos, patientId, search, service, fromDate, toDate]);
 
+  const isArchived = (item: RetornoInfo) => !item.completedAt && !item.dismissedAt && item.operationalStatus !== 'scheduled' && daysBetweenIso(item.windowEndIso, clinicTodayIso()) > 30;
   const filtered = useMemo(() => base.filter(item => {
-    if (filter === 'all') return true;
+    if (filter === 'history') return isArchived(item);
+    if (filter === 'all') return !isArchived(item);
+    if (isArchived(item)) return false;
     if (filter === 'in_window') return !item.completedAt && !item.dismissedAt && item.operationalStatus !== 'scheduled' && ['available', 'due_soon'].includes(item.temporalStatus);
     if (filter === 'overdue') return !item.completedAt && !item.dismissedAt && item.operationalStatus !== 'scheduled' && item.temporalStatus === 'overdue';
     if (filter === 'upcoming') return !item.completedAt && !item.dismissedAt && item.operationalStatus !== 'scheduled' && item.temporalStatus === 'waiting';
@@ -64,7 +67,7 @@ export function RetornosPage() {
     return item.operationalStatus === 'completed' || item.operationalStatus === 'dismissed';
   }), [base, filter]);
 
-  const attention = base.filter(item => item.needsAttention);
+  const attention = base.filter(item => item.needsAttention && !isArchived(item));
   const upcoming = base.filter(item => !item.completedAt && !item.dismissedAt && item.operationalStatus !== 'scheduled' && item.temporalStatus === 'waiting');
   const scheduled = base.filter(item => item.operationalStatus === 'scheduled');
   const history = base.filter(item => item.operationalStatus === 'completed' || item.operationalStatus === 'dismissed');
@@ -92,14 +95,14 @@ export function RetornosPage() {
   const card = (item: RetornoInfo) => <RetornoCard key={item.id} item={item} onPatient={() => navigate(`/pacientes?patient_id=${item.patientId}`, { state: { from: patientId ? `/retornos?patient_id=${patientId}` : '/retornos' } })} onContact={() => void runAction(() => markContacted(item.id, 'whatsapp'), 'Paciente marcada como contatada.')} onWhatsApp={() => openWhatsApp(item)} onSchedule={() => openSchedule(item)} onAgenda={() => navigate('/agenda')} onComplete={() => void runAction(() => complete(item.id), 'Retorno concluído.')} onDismiss={() => void (async () => { const ok = await confirm({ title: 'Dispensar retorno', message: 'O retorno sairá da fila ativa, mas continuará disponível no histórico.', confirmLabel: 'Dispensar', cancelLabel: 'Cancelar', tone: 'danger' }); if (ok) await runAction(() => dismiss(item.id, null), 'Retorno dispensado.'); })()} />;
 
   return <div className="page">
-    <div className="page-header"><div><h1 className="page-title">Retornos</h1><p className="page-sub">{patientId ? 'Retornos desta paciente' : 'Quem precisa da minha atenção hoje?'}</p></div><span className="badge badge--rose">{attention.length} para atenção</span></div>
+    <div className="page-header"><div><h1 className="page-title">Retornos</h1><p className="page-sub">{patientId ? 'Retornos desta paciente' : 'Sugestões recentes de acompanhamento clínico. Você decide se precisa retornar.'}</p></div><span className="badge badge--rose">{attention.length} para atenção</span></div>
     {patientId && <button className="btn btn--ghost btn--sm" style={{ marginBottom: 10 }} onClick={() => navigate('/retornos', { replace: true })}>Mostrar todas as pacientes</button>}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 10, marginBottom: 16 }}><div className="card" style={{ padding: 14 }}><strong>{attention.length}</strong><div className="page-sub">Precisa atenção</div></div><div className="card" style={{ padding: 14 }}><strong>{upcoming.length}</strong><div className="page-sub">Próximos</div></div><div className="card" style={{ padding: 14 }}><strong>{scheduled.length}</strong><div className="page-sub">Agendados</div></div></div>
     <div className="card" style={{ padding: 14, marginBottom: 16 }}><div className="returns-filters-grid"><div style={{ position: 'relative' }}><Search size={16} style={{ position: 'absolute', left: 12, top: 14, color: 'var(--text-3)' }} /><input className="field-input" style={{ paddingLeft: 36 }} value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar paciente ou serviço" /></div><select className="field-input" value={service} onChange={event => setService(event.target.value)}><option value="">Todos os serviços</option>{serviceOptions.map(name => <option key={name}>{name}</option>)}</select><input className="field-input" type="date" value={fromDate} onChange={event => setFromDate(event.target.value)} /><input className="field-input" type="date" value={toDate} onChange={event => setToDate(event.target.value)} /></div><div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 10 }}>{FILTERS.map(option => <button key={option.value} className={`btn btn--sm ${filter === option.value ? 'btn--primary' : 'btn--ghost'}`} onClick={() => setFilter(option.value)}>{option.label}</button>)}</div></div>
     {loading && <div style={{ display: 'grid', gap: 10 }}><Skeleton height={180} /><Skeleton height={180} /></div>}
     {!loading && error && <div className="card" style={{ textAlign: 'center' }}><p style={{ color: 'var(--red)', marginBottom: 12 }}>{error}</p><button className="btn btn--secondary btn--sm" onClick={() => void refresh()}>Tentar novamente</button></div>}
     {!loading && !error && filter !== 'all' && <div style={{ display: 'grid', gap: 10 }}>{filtered.map(card)}{filtered.length === 0 && <EmptyState title="Nenhum retorno neste filtro." detail="Ajuste os filtros ou acompanhe a fila principal." />}</div>}
-    {!loading && !error && filter === 'all' && <div style={{ display: 'grid', gap: 24 }}>{base.length === 0 && <EmptyState title="Nenhum retorno precisa de atenção hoje." detail="Os próximos retornos aparecerão aqui conforme os atendimentos forem realizados." />}{attention.length > 0 && <section><h2 className="card-title">Precisa de atenção</h2><div style={{ display: 'grid', gap: 10 }}>{attention.map(card)}</div></section>}{upcoming.length > 0 && <section><h2 className="card-title">Próximos</h2><div style={{ display: 'grid', gap: 10 }}>{upcoming.map(card)}</div></section>}{scheduled.length > 0 && <section><h2 className="card-title">Agendados</h2><div style={{ display: 'grid', gap: 10 }}>{scheduled.map(card)}</div></section>}{history.length > 0 && <section><h2 className="card-title">Concluídos / histórico</h2><div style={{ display: 'grid', gap: 10 }}>{history.map(card)}</div></section>}</div>}
+    {!loading && !error && filter === 'all' && <div style={{ display: 'grid', gap: 24 }}>{attention.length === 0 && upcoming.length === 0 && scheduled.length === 0 && <EmptyState title="Nenhum retorno precisa de atenção hoje." detail="Os próximos retornos aparecerão aqui conforme os atendimentos forem realizados." />}{attention.length > 0 && <section><h2 className="card-title">Precisa de atenção</h2><div style={{ display: 'grid', gap: 10 }}>{attention.map(card)}</div></section>}{upcoming.length > 0 && <section><h2 className="card-title">Próximos</h2><div style={{ display: 'grid', gap: 10 }}>{upcoming.map(card)}</div></section>}{scheduled.length > 0 && <section><h2 className="card-title">Agendados</h2><div style={{ display: 'grid', gap: 10 }}>{scheduled.map(card)}</div></section>}{(history.length > 0 || base.some(isArchived)) && <p className="page-sub">Retornos concluídos, dispensados e antigos permanecem nos filtros de histórico.</p>}</div>}
     {scheduleReturn && <ReturnScheduleDrawer item={scheduleReturn} date={scheduleDate} time={scheduleTime} saving={scheduling} onDate={setScheduleDate} onTime={setScheduleTime} onSave={() => void submitSchedule()} onClose={() => setScheduleReturn(null)} />}
   </div>;
 }
