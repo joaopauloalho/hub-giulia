@@ -51,7 +51,7 @@ export function classifyReturnWindow(
 export function classifyReturnOperation(input: ReturnStateInput): ReturnOperationalStatus {
   if (input.completedAt) return 'completed';
   if (input.dismissedAt) return 'dismissed';
-  if (input.appointmentId && input.appointmentStatus !== 'cancelado') return 'scheduled';
+  if (input.appointmentId && !['cancelado', 'nao_compareceu'].includes(input.appointmentStatus ?? '')) return 'scheduled';
   if (input.contactedAt) return 'contacted';
   return 'open';
 }
@@ -84,4 +84,9 @@ export function formatClinicDate(isoDate: string): string {
     month: '2-digit',
     year: 'numeric',
   }).format(new Date(Date.UTC(year, month - 1, day)));
+}
+
+export function isArchivedReturn(input: ReturnStateInput, today = clinicTodayIso()): boolean {
+  const operation = classifyReturnOperation(input);
+  return !['completed', 'dismissed', 'scheduled'].includes(operation) && daysBetweenIso(input.windowEnd, today) > 30;
 }
