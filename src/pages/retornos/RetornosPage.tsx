@@ -4,7 +4,7 @@ import { Clock3, Search } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { buildWhatsAppUrl } from '../../lib/whatsapp';
 import { returnWhatsappMessage } from '../../lib/returnContact';
-import { clinicTodayIso, daysBetweenIso } from '../../lib/returnStatus';
+import { clinicTodayIso, isArchivedReturn } from '../../lib/returnStatus';
 import { agendaRange, clinicLocalToIso, clinicTime } from '../../lib/agendaTime';
 import { useRetornos, type RetornoInfo } from '../../hooks/useRetornos';
 import { useAgenda } from '../../hooks/useAgenda';
@@ -20,6 +20,10 @@ const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: 'overdue', label: 'Atrasados' }, { value: 'upcoming', label: 'Próximos' },
   { value: 'scheduled', label: 'Agendados' }, { value: 'completed', label: 'Concluídos' }, { value: 'history', label: 'Histórico antigo' },
 ];
+
+function isArchived(item: RetornoInfo) {
+  return isArchivedReturn({ windowStart: item.windowStartIso, windowEnd: item.windowEndIso, completedAt: item.completedAt, dismissedAt: item.dismissedAt, appointmentId: item.appointmentId, appointmentStatus: item.appointmentStatus });
+}
 
 function EmptyState({ title, detail }: { title: string; detail: string }) {
   return <div className="card" style={{ textAlign: 'center', padding: '34px 20px' }}><Clock3 size={28} style={{ margin: '0 auto 10px', color: 'var(--primary-lt)' }} /><strong style={{ display: 'block' }}>{title}</strong><span className="page-sub" style={{ display: 'block', marginTop: 5 }}>{detail}</span></div>;
@@ -55,7 +59,6 @@ export function RetornosPage() {
     return true;
   }), [retornos, patientId, search, service, fromDate, toDate]);
 
-  const isArchived = (item: RetornoInfo) => !item.completedAt && !item.dismissedAt && item.operationalStatus !== 'scheduled' && daysBetweenIso(item.windowEndIso, clinicTodayIso()) > 30;
   const filtered = useMemo(() => base.filter(item => {
     if (filter === 'history') return isArchived(item);
     if (filter === 'all') return !isArchived(item);
