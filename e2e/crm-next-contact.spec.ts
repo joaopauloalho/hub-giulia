@@ -32,7 +32,9 @@ test('CRM contact without patient can record a conversation and schedule the nex
   expect(today).toBeTruthy();
   await date.fill(today!);
   await drawer.getByRole('button', { name: 'Salvar contato', exact: true }).click();
-  await expect(drawer.getByText('Primeira mensagem enviada, sem resposta.').first()).toBeVisible();
+  await expect(drawer.getByLabel('O que foi conversado? (opcional)')).toHaveCount(0);
+  await expect(drawer.locator('.crm-followup-row').filter({ hasText: 'Primeira mensagem enviada, sem resposta.' }).getByText('Aberto', { exact: true })).toBeVisible();
+  await expect(drawer.locator('.crm-timeline').getByText('Primeira mensagem enviada, sem resposta.').first()).toBeVisible();
   const previous = await a.from('crm_followups').select('id,due_on,status').eq('deal_id', deal.data!.id).eq('status', 'open').single();
   expect(previous.error).toBeNull();
   expect(previous.data?.due_on).toBe(today);
@@ -44,7 +46,9 @@ test('CRM contact without patient can record a conversation and schedule the nex
   await drawer.getByRole('button', { name: '7 dias', exact: true }).click();
   const next = await date.inputValue();
   await drawer.getByRole('button', { name: 'Salvar contato', exact: true }).click();
-  await expect(drawer.getByText('Segunda mensagem enviada.').first()).toBeVisible();
+  await expect(drawer.getByLabel('O que foi conversado? (opcional)')).toHaveCount(0);
+  await expect(drawer.locator('.crm-followup-row').filter({ hasText: 'Segunda mensagem enviada.' }).getByText('Aberto', { exact: true })).toBeVisible();
+  await expect(drawer.locator('.crm-timeline').getByText('Segunda mensagem enviada.').first()).toBeVisible();
   const rows = await a.from('crm_followups').select('id,due_on,status').eq('deal_id', deal.data!.id);
   expect(rows.error).toBeNull();
   expect(rows.data?.filter(row => row.status === 'open')).toEqual([expect.objectContaining({ due_on: next })]);
