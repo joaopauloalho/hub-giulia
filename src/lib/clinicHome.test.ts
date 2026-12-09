@@ -13,13 +13,14 @@ describe('clinic home', () => {
     expect(DEFAULT_RELATIONSHIP_PREFERENCES.reactivation_after_days).toBe(45);
   });
 
-  it('hides unused modules and keeps Retenção and Indicações in the menu', () => {
+  it('shows Agenda and Minha rotina by default while hiding unused modules', () => {
     const hidden = visibleNav(APP_NAV, false).map(item => item.label);
-    expect(hidden).not.toContain('Agenda');
+    expect(hidden).toContain('Agenda');
     expect(hidden).not.toContain('Comunicação');
-    expect(hidden).toContain('Hoje');
+    expect(hidden).toContain('Minha rotina');
     expect(hidden).toContain('Indicações');
     expect(hidden).toContain('Retenção');
+    expect(visibleNav(APP_NAV, false).filter(item => item.mobilePrimary).map(item => item.label)).toEqual(['Minha rotina', 'Agenda', 'Pacientes']);
     expect(visibleNav(APP_NAV, true).map(item => item.label)).toEqual(expect.arrayContaining(['Agenda', 'Comunicação']));
   });
 
