@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Procedure } from '../types';
-import { getProcedureFinancials, summarizeFinance } from './financeIntegrity';
+import { getProcedureFinancials, summarizeFinance, summarizeMonthlyFinance, EMPTY_MONTHLY_CASH } from './financeIntegrity';
 
 function procedure(overrides: Partial<Procedure>): Procedure {
   return {
@@ -70,5 +70,39 @@ describe('financeIntegrity barter accounting', () => {
     expect(summary.vendas).toBe(1249);
     expect(summary.pago).toBe(0);
     expect(summary.permuta).toBe(1249);
+  });
+});
+
+describe('monthly commercial indicators', () => {
+  const funded = procedure({
+    total_value: 1400,
+    total_cost: 300,
+    payments: [{
+      id: 'wallet-1', procedure_id: 'proc-1', user_id: 'user-1', method: 'patient_credit',
+      amount: 1000, card_brand: null, installments: 1, fee_pct: null, fee_value: 0,
+      net_amount: 1000, absorve_taxa: true, scheduled_date: null,
+      paid_at: '2026-10-05T12:00:00Z', created_at: '2026-10-05T12:00:00Z',
+    }],
+  });
+  it('counts advance receipts in their month even without any procedures', () => {
+    expect(summarizeMonthlyFinance([], {...EMPTY_MONTHLY_CASH, pago:1000, creditosRecebidos:1000, taxas:50, liquido:950}))
+      .toMatchObject({ totalComercial:1000, vendas:0, creditosRecebidos:1000, pago:1000, taxas:50, liquido:950, lucro:950 });
+  });
+  it('subtracts credit used in a later month without changing procedure value or cash', () => {
+    expect(summarizeMonthlyFinance([funded], {...EMPTY_MONTHLY_CASH, pago:400, liquido:400}))
+      .toMatchObject({ totalComercial:400, vendas:1400, creditosUtilizados:1000, pago:400, custos:300, lucro:100 });
+  });
+  it('does not double count credit received and consumed in the same month', () => {
+    expect(summarizeMonthlyFinance([funded], {...EMPTY_MONTHLY_CASH, pago:1400, creditosRecebidos:1000, liquido:1400}))
+      .toMatchObject({ totalComercial:1400, vendas:1400, creditosUtilizados:1000, pago:1400 });
+  });
+  it('subtracts refunded credits and preserves barter as non-cash commercial activity', () => {
+    const barter = procedure({total_value:1000, total_cost:300, barter_value:1000, payments:[]});
+    expect(summarizeMonthlyFinance([barter], {...EMPTY_MONTHLY_CASH,pago:-200,liquido:-200,creditosEstornados:200}))
+      .toMatchObject({totalComercial:800,vendas:1000,permuta:1000,pago:-200,creditosEstornados:200,lucro:-500});
+  });
+  it('does not treat receipt from a previous month as a new sale', () => {
+    expect(summarizeMonthlyFinance([], {...EMPTY_MONTHLY_CASH,pago:223.5,liquido:223.5}))
+      .toMatchObject({totalComercial:0,vendas:0,pago:223.5});
   });
 });
