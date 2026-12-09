@@ -40,6 +40,7 @@ test('Hoje, indicações, aniversários and retenção are separate simple scree
   await expect(page.getByRole('heading', { name: /Novas aplicações/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Contatos aguardando resposta/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Retornos clínicos/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Protocolos para agendar/ })).toBeVisible();
   const birthdaySection = page.getByRole('region', { name: /Aniversariantes do dia/ });
   const birthdayRow = birthdaySection.getByRole('article').filter({ hasText: birthday.data!.name });
   await expect(birthdayRow).toBeVisible();
