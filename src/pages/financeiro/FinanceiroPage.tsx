@@ -10,6 +10,7 @@ import {
   Clock,
   Download,
   Loader2,
+  Percent,
   ReceiptText,
   Trash2,
   TrendingDown,
@@ -27,8 +28,8 @@ import {
   getProcedureFinancials,
   procedurePaymentLabel,
   procedureServiceNames,
-  summarizeFinance,
-  type FinanceiroSummary,
+  summarizeMonthlyFinance,
+  type MonthlyFinanceSummary,
 } from '../../lib/financeIntegrity';
 import type { PixInstallment, Procedure, ProcedurePayment, Service } from '../../types';
 
@@ -42,14 +43,17 @@ const PAYMENT_LABELS: Record<string, string> = {
 };
 
 function currency(value: number) {
-  return `R$ ${value.toFixed(2)}`;
+  return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
-function SummaryCards({ summary }: { summary: FinanceiroSummary }) {
-  const cards = [
-    { label: 'Vendas', value: summary.vendas, icon: ReceiptText, color: 'var(--primary)', bg: 'var(--bg-2)', border: 'var(--border)' },
-    { label: 'Recebido no caixa', value: summary.pago, icon: CheckCircle, color: 'var(--green)', bg: '#f0fdf4', border: '#bbf7d0' },
+function SummaryCards({ summary }: { summary: MonthlyFinanceSummary }) {
+  const commercialCards = [
+    { label: 'Procedimentos realizados', value: summary.vendas, icon: ReceiptText, color: 'var(--primary)', bg: 'var(--bg-2)', border: 'var(--border)' },
+    { label: 'Créditos antecipados recebidos', value: summary.creditosRecebidos, icon: Wallet, color: 'var(--primary)', bg: 'var(--bg-2)', border: 'var(--border)' },
     { label: 'Permutas', value: summary.permuta, icon: ArrowLeftRight, color: 'var(--primary)', bg: '#fff7fb', border: '#f5b8d1' },
+  ];
+  const cards = [
+    { label: 'Recebido no caixa', value: summary.pago, icon: CheckCircle, color: 'var(--green)', bg: '#f0fdf4', border: '#bbf7d0' },
     { label: 'Taxas pagas', value: summary.taxas, icon: TrendingDown, color: 'var(--red)', bg: '#fef2f2', border: '#fecaca' },
     { label: 'Caixa líquido', value: summary.liquido, icon: Wallet, color: 'var(--primary)', bg: 'var(--bg-2)', border: 'var(--border)' },
     { label: 'Pendente', value: summary.pendente, icon: Clock, color: 'var(--amber)', bg: '#fffbf0', border: '#fde68a' },
@@ -57,15 +61,45 @@ function SummaryCards({ summary }: { summary: FinanceiroSummary }) {
     { label: 'Caixa após custos', value: summary.lucro, icon: TrendingUp, color: summary.lucro >= 0 ? 'var(--green)' : 'var(--red)', bg: summary.lucro >= 0 ? '#f0fdf4' : '#fef2f2', border: summary.lucro >= 0 ? '#bbf7d0' : '#fecaca' },
   ];
 
-  return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(132px, 1fr))', gap: 10, marginBottom: 28 }}>
-      {cards.map(({ label, value, icon: Icon, color, bg, border }) => (
+  const renderCards = (items: typeof cards, showMargin = false) => (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(132px, 1fr))', gap: 10 }}>
+      {items.map(({ label, value, icon: Icon, color, bg, border }) => (
         <div key={label} style={{ padding: '14px 10px', background: bg, borderRadius: 12, border: `1px solid ${border}`, textAlign: 'center' }}>
           <Icon size={18} style={{ color, marginBottom: 6 }} />
-          <div style={{ fontSize: '0.68rem', color: 'var(--text-3)', marginBottom: 4 }}>{label}</div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-3)', marginBottom: 4 }}>{label}</div>
           <div style={{ fontWeight: 700, color, fontSize: '0.95rem' }}>{currency(value)}</div>
         </div>
       ))}
+      {showMargin && <div aria-label="Margem de caixa após taxas e custos" className="card" style={{ padding: '14px 10px', background: 'var(--bg-2)', borderRadius: 12, border: '1px solid var(--border)', textAlign: 'center' }}>
+        <Percent size={18} style={{ color: 'var(--text-3)', marginBottom: 6 }} />
+        <div style={{ fontSize: '0.72rem', color: 'var(--text-3)', marginBottom: 4 }}>Margem de caixa</div>
+        <div style={{ fontWeight: 700, fontSize: '0.95rem', color: summary.margemCaixa === null ? 'var(--text-3)' : summary.margemCaixa < 0 ? 'var(--red)' : 'var(--green)' }}>{summary.margemCaixa === null ? '—' : summary.margemCaixa.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%'}</div>
+        <div className="page-sub" style={{ fontSize: '0.63rem', marginTop: 3 }}>{summary.margemCaixa === null ? 'Sem entradas positivas' : 'Após taxas e custos'}</div>
+      </div>}
+    </div>
+  );
+
+  return (
+    <div style={{ display: 'grid', gap: 18, marginBottom: 22 }}>
+      <section aria-label="Indicadores comerciais">
+        <h2 style={{ fontSize: '0.95rem', margin: '0 0 9px' }}>Vendas e procedimentos</h2>
+        <div className="card" style={{ padding: '15px 16px', marginBottom: 10, borderColor: 'var(--primary)' }}>
+          <div className="page-sub">Total comercial do mês</div>
+          <div style={{ color: 'var(--primary)', fontSize: '1.5rem', fontWeight: 700, margin: '4px 0' }}>{currency(summary.totalComercial)}</div>
+          <div className="page-sub">Procedimentos + créditos recebidos − créditos utilizados − estornos. Inclui permutas; não é o total em dinheiro.</div>
+          {(summary.creditosUtilizados > 0 || summary.creditosEstornados > 0) && <div className="page-sub" style={{ marginTop: 6 }}>
+            {summary.creditosUtilizados > 0 && <div>Créditos utilizados nos procedimentos: − {currency(summary.creditosUtilizados)}</div>}
+            {summary.creditosEstornados > 0 && <div>Créditos devolvidos: − {currency(summary.creditosEstornados)}</div>}
+          </div>}
+        </div>
+        {renderCards(commercialCards)}
+        <p className="page-sub" style={{ marginTop: 6, marginBottom: 0 }}>Permutas já incluídas nos procedimentos; créditos livres contam como antecipações, não como procedimento realizado.</p>
+      </section>
+      <section aria-label="Fluxo de caixa">
+        <h2 style={{ fontSize: '0.95rem', margin: '0 0 9px' }}>Fluxo de caixa</h2>
+        {renderCards(cards, true)}
+        <p className="page-sub" style={{ marginTop: 6, marginBottom: 0 }}>Recebido no caixa inclui antecipações e pagamentos de outros meses, sem permutas. Taxas e custos são descontados separadamente. Margem de caixa = caixa após custos ÷ recebido no caixa; não inclui despesas gerais não registradas e pode variar com antecipações.</p>
+      </section>
     </div>
   );
 }
@@ -229,7 +263,7 @@ export function FinanceiroPage() {
   const { toast } = useToast();
   const navigate = useNavigate();
   const monthLabel = format(month, 'MMMM yyyy', { locale: ptBR });
-  const summary = useMemo(()=>{const serviceSummary=summarizeFinance(procedures);return {...serviceSummary,...cashSummary,lucro:cashSummary.liquido-serviceSummary.custos};},[procedures,cashSummary]);
+  const summary = useMemo(() => summarizeMonthlyFinance(procedures, cashSummary), [procedures, cashSummary]);
 
   const exportPdf = async () => {
     try {

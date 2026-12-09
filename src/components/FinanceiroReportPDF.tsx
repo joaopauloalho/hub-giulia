@@ -1,7 +1,7 @@
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import type { FinanceiroSummary } from '../lib/financeIntegrity';
+import type { MonthlyFinanceSummary } from '../lib/financeIntegrity';
 import { getProcedureFinancials, procedurePaymentLabel, procedureServiceNames } from '../lib/financeIntegrity';
 import type { Procedure, Service } from '../types';
 
@@ -35,19 +35,23 @@ const PAYMENT_LABELS: Record<string, string> = {
 };
 
 function currency(value: number) {
-  return `R$ ${value.toFixed(2)}`;
+  return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
 export function FinanceiroReportPDF({ month, summary, procedures, services }: {
   month: Date;
-  summary: FinanceiroSummary;
+  summary: MonthlyFinanceSummary;
   procedures: Procedure[];
   services: Service[];
 }) {
   const cards: [string, number][] = [
-    ['Vendas', summary.vendas],
+    ['Total comercial do mes', summary.totalComercial],
+    ['Procedimentos realizados', summary.vendas],
+    ['Creditos antecipados recebidos', summary.creditosRecebidos],
+    ['Creditos utilizados (deducao comercial)', summary.creditosUtilizados],
+    ['Creditos devolvidos', summary.creditosEstornados],
+    ['Permutas (incluidas nos procedimentos)', summary.permuta],
     ['Recebido no caixa', summary.pago],
-    ['Permutas', summary.permuta],
     ['Taxas pagas', summary.taxas],
     ['Caixa liquido', summary.liquido],
     ['Pendente', summary.pendente],
@@ -70,7 +74,13 @@ export function FinanceiroReportPDF({ month, summary, procedures, services }: {
               <Text style={styles.value}>{currency(value)}</Text>
             </View>
           ))}
+          <View style={styles.card}>
+            <Text style={styles.label}>Margem de caixa apos taxas e custos</Text>
+            <Text style={styles.value}>{summary.margemCaixa === null ? 'Sem entradas positivas' : summary.margemCaixa.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%'}</Text>
+          </View>
         </View>
+
+        <Text style={{ color: '#666', marginBottom: 10 }}>Total comercial = procedimentos + antecipacoes - creditos utilizados - estornos. Caixa por data de recebimento, sem permutas. Margem = caixa apos custos / recebido no caixa, sem despesas gerais nao registradas. A tabela abaixo detalha apenas os atendimentos.</Text>
 
         <View style={styles.tableHeader}>
           <Text style={styles.cDate}>Data</Text>
@@ -97,7 +107,7 @@ export function FinanceiroReportPDF({ month, summary, procedures, services }: {
         })}
 
         <Text style={styles.footer}>
-          Vendas: {currency(summary.vendas)} - Liquido: {currency(summary.liquido)} - Liquido apos custos: {currency(summary.lucro)}
+          Total comercial: {currency(summary.totalComercial)} - Caixa liquido: {currency(summary.liquido)} - Liquido apos custos: {currency(summary.lucro)}
         </Text>
       </Page>
     </Document>

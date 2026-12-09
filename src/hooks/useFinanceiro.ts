@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Procedure, PixInstallment, ProcedurePayment } from '../types';
 import { startOfMonth, endOfMonth, addMonths, format } from 'date-fns';
-import { summarizeFinance } from '../lib/financeIntegrity';
+import { summarizeFinance, EMPTY_MONTHLY_CASH } from '../lib/financeIntegrity';
 import { POSTGREST_SELECT } from '../lib/postgrestRelationshipHints';
 
 export interface FinanceiroSummary {
@@ -18,7 +18,7 @@ export function useFinanceiro(month: Date) {
   const [pixPendentes, setPixPendentes] = useState<PixInstallment[]>([]);
   const [pagamentosPendentes, setPagamentosPendentes] = useState<ProcedurePayment[]>([]);
   const [summary, setSummary] = useState<FinanceiroSummary>({ receitaTotal: 0, recebido: 0, pendente: 0, custos: 0, lucro: 0 });
-  const [cashSummary,setCashSummary]=useState({pago:0,taxas:0,liquido:0});
+  const [cashSummary,setCashSummary]=useState(EMPTY_MONTHLY_CASH);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,7 +62,7 @@ export function useFinanceiro(month: Date) {
       if(cashErr)throw cashErr;
       const cash=Array.isArray(cashData)?cashData[0]:cashData;
       if(!cash)throw new Error('Resumo de caixa indisponível.');
-      setCashSummary({pago:Number(cash.received),taxas:Number(cash.fees),liquido:Number(cash.net)});
+      setCashSummary({pago:Number(cash.received),taxas:Number(cash.fees),liquido:Number(cash.net),creditosRecebidos:Number(cash.wallet_deposits),creditosEstornados:Number(cash.wallet_refunds)});
 
       const procList = (procs ?? []) as Procedure[];
       const finance = summarizeFinance(procList);
@@ -78,7 +78,7 @@ export function useFinanceiro(month: Date) {
         lucro: finance.lucro,
       });
     } catch (err) {
-      setCashSummary({pago:0,taxas:0,liquido:0});
+      setCashSummary(EMPTY_MONTHLY_CASH);
       setProcedures([]);
       setPixPendentes([]);
       setPagamentosPendentes([]);
