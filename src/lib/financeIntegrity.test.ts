@@ -106,3 +106,24 @@ describe('monthly commercial indicators', () => {
       .toMatchObject({totalComercial:0,vendas:0,pago:223.5});
   });
 });
+
+describe('monthly cash margin', () => {
+  it('uses cash receipts as denominator after fees and registered costs, not commercial sales', () => {
+    const result = summarizeMonthlyFinance([procedure({total_value:19476, total_cost:4410.58, barter_value:2346, payments:[]})], {
+      pago:19250.50, taxas:797.51, liquido:18452.99, creditosRecebidos:1897, creditosEstornados:0,
+    });
+    expect(result.lucro).toBe(14042.41);
+    expect(result.margemCaixa).toBeCloseTo(72.94569, 2);
+  });
+  it('counts advance receipts in the cash margin', () => {
+    expect(summarizeMonthlyFinance([], {...EMPTY_MONTHLY_CASH,pago:1000,taxas:50,liquido:950,creditosRecebidos:1000}).margemCaixa).toBe(95);
+  });
+  it('shows negative margin rather than clamping a loss', () => {
+    expect(summarizeMonthlyFinance([procedure({total_cost:200,payments:[]})], {...EMPTY_MONTHLY_CASH,pago:100,liquido:90,taxas:10}).margemCaixa).toBeCloseTo(-110);
+  });
+  it('leaves percentage undefined when cash receipts are zero or negative', () => {
+    expect(summarizeMonthlyFinance([], EMPTY_MONTHLY_CASH).margemCaixa).toBeNull();
+    expect(summarizeMonthlyFinance([procedure({total_cost:300,payments:[]})], EMPTY_MONTHLY_CASH).margemCaixa).toBeNull();
+    expect(summarizeMonthlyFinance([], {...EMPTY_MONTHLY_CASH,pago:-200,liquido:-200,creditosEstornados:200}).margemCaixa).toBeNull();
+  });
+});

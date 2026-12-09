@@ -32,6 +32,7 @@ export interface MonthlyCashSummary {
 
 export interface MonthlyFinanceSummary extends FinanceiroSummary {
   totalComercial: number;
+  margemCaixa: number | null;
   creditosRecebidos: number;
   creditosEstornados: number;
   creditosUtilizados: number;
@@ -129,12 +130,15 @@ export function summarizeMonthlyFinance(procedures: Procedure[], cash: MonthlyCa
     .reduce((sum, payment) => sum + cents(money(payment.amount)), 0), 0);
   const commercialCents = cents(services.vendas) + cents(cash.creditosRecebidos)
     - cents(cash.creditosEstornados) - redeemedCents;
+  const balanceCents = cents(cash.liquido) - cents(services.custos);
+  const receiptCents = cents(cash.pago);
   return {
     ...services,
     ...cash,
     creditosUtilizados: redeemedCents / 100,
     totalComercial: commercialCents / 100,
-    lucro: (cents(cash.liquido) - cents(services.custos)) / 100,
+    lucro: balanceCents / 100,
+    margemCaixa: receiptCents > 0 ? (balanceCents / receiptCents) * 100 : null,
   };
 }
 
