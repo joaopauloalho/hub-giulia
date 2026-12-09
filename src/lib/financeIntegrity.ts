@@ -22,6 +22,25 @@ export interface FinanceiroSummary {
   lucro: number;
 }
 
+export interface MonthlyCashSummary {
+  pago: number;
+  taxas: number;
+  liquido: number;
+  creditosRecebidos: number;
+  creditosEstornados: number;
+}
+
+export interface MonthlyFinanceSummary extends FinanceiroSummary {
+  totalComercial: number;
+  creditosRecebidos: number;
+  creditosEstornados: number;
+  creditosUtilizados: number;
+}
+
+export const EMPTY_MONTHLY_CASH: MonthlyCashSummary = {
+  pago: 0, taxas: 0, liquido: 0, creditosRecebidos: 0, creditosEstornados: 0,
+};
+
 type ProcedureWithRollups = Procedure & Partial<{
   paid_amount: number;
   paid_fee_value: number;
@@ -94,6 +113,29 @@ export function summarizeFinance(procedures: Procedure[]): FinanceiroSummary {
     custos: 0,
     lucro: 0,
   });
+}
+
+/**
+ * Operational commercial indicator, not accrual revenue. Count deposits when
+ * received and deduct wallet-funded portions of performed procedures to avoid
+ * double counting across months (including deposits used in the same month).
+ * Cash is independently calculated by the existing receipt-date RPC.
+ */
+export function summarizeMonthlyFinance(procedures: Procedure[], cash: MonthlyCashSummary): MonthlyFinanceSummary {
+  const services = summarizeFinance(procedures);
+  const cents = (value: number) => Math.round(value * 100);
+  const redeemedCents = procedures.reduce((total, proc) => total + (proc.payments ?? [])
+    .filter(payment => payment.method === 'patient_credit' && Boolean(payment.paid_at))
+    .reduce((sum, payment) => sum + cents(money(payment.amount)), 0), 0);
+  const commercialCents = cents(services.vendas) + cents(cash.creditosRecebidos)
+    - cents(cash.creditosEstornados) - redeemedCents;
+  return {
+    ...services,
+    ...cash,
+    creditosUtilizados: redeemedCents / 100,
+    totalComercial: commercialCents / 100,
+    lucro: (cents(cash.liquido) - cents(services.custos)) / 100,
+  };
 }
 
 export function procedureServiceNames(proc: Procedure, services: Service[] = []) {
