@@ -236,7 +236,7 @@ async function loadCrmRows(): Promise<Section<HojeRow>> {
         for (const person of people) for (const opportunity of person.opportunities ?? []) {
           if (opportunity.type !== category) continue;
           result.set(opportunity.key, {
-            id: opportunity.key, name: person.display_name, detail: opportunity.label,
+            id: opportunity.key, name: person.display_name, detail: opportunity.label, dueDate: opportunity.due_date,
             action: 'patient', actionLabel: 'Abrir CRM', phone: person.phone,
             patientId: person.patient_id, returnId: null, message: null, href: opportunity.route || '/crm',
           });

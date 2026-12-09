@@ -33,32 +33,38 @@ test('Hoje, indicações, aniversários and retenção are separate simple scree
   expect(referral.error).toBeNull();
 
   await browserLogin(page, 'a');
-  await expect(page.getByRole('heading', { name: 'Hoje' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Lançar' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Aniversariantes do dia/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Pendências do CRM/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Novas aplicações/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Contatos aguardando resposta/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Retornos clínicos/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Protocolos para agendar/ })).toBeVisible();
-  const birthdaySection = page.getByRole('region', { name: /Aniversariantes do dia/ });
-  const birthdayRow = birthdaySection.getByRole('article').filter({ hasText: birthday.data!.name });
-  await expect(birthdayRow).toBeVisible();
-  await birthdayRow.getByRole('button', { name: 'Marcar contato' }).click();
-  await expect(birthdayRow.getByRole('button', { name: 'Contatei' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Minha rotina' })).toBeVisible();
+  for (const label of ['Aniversariantes','Pendências do CRM','Retornos clínicos','Reconvocação de pacientes','Protocolos para agendar']) {
+    await expect(page.getByRole('button', { name: new RegExp('^'+label) })).toBeVisible();
+  }
+  await page.getByRole('button',{name:/^Aniversariantes/}).click();
+  const checkbox = page.getByRole('checkbox',{name:'Marcar contato de '+birthday.data!.name});
+  await expect(checkbox).toBeVisible();
+  await checkbox.check();
+  await expect(checkbox).toBeChecked();
+  await expect(checkbox).toBeEnabled();
   const marked = await client.from('contact_calendar_marks').select('item_key').eq('patient_id', birthday.data!.id);
   expect(marked.error).toBeNull();
   expect(marked.data?.some(item => item.item_key.startsWith('birthday:'))).toBe(true);
-  await birthdayRow.getByRole('button', { name: 'Contatei' }).click();
-  await expect(birthdayRow.getByRole('button', { name: 'Marcar contato' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Cobrar' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button',{name:/^Aniversariantes/}).click();
+  await expect(checkbox).toBeChecked();
+  await checkbox.uncheck();
+  await expect(checkbox).not.toBeChecked();
+  await expect(checkbox).toBeEnabled();
+  await page.getByRole('button',{name:'Próxima semana',exact:true}).click();
+  await page.getByRole('button',{name:/^Aniversariantes/}).click();
+  await expect(checkbox).toHaveCount(0);
+  await page.getByRole('button',{name:'Hoje',exact:true}).click();
+  await page.getByRole('button',{name:/^Aniversariantes/}).click();
+  await expect(checkbox).toBeVisible();
   await shot(page, 'hoje-desktop');
   await page.setViewportSize({ width: 390, height: 844 });
   await shot(page, 'hoje-mobile');
   await page.setViewportSize({ width: 1280, height: 800 });
   const nav = page.getByRole('navigation', { name: 'Navegação principal' });
   await expect(nav.getByRole('link', { name: 'Comunicação' })).toHaveCount(0);
-  await expect(nav.getByRole('link', { name: 'Agenda' })).toHaveCount(0);
+  await expect(nav.getByRole('link', { name: 'Agenda' })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Retenção' })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Indicações' })).toBeVisible();
 
