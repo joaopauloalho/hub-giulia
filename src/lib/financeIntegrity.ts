@@ -115,6 +115,7 @@ export function procedurePaymentLabel(proc: Procedure, labels: Record<string, st
   const barter = money(proc.barter_value);
   if (barter > 0 && payments.length === 0) return 'Permuta';
   if (barter > 0) return 'Permuta + pagamento';
+  if(payments.some(payment=>payment.method==='patient_credit'))return payments.length===1?'Crédito da paciente':'Crédito + pagamento';
   if (payments.length > 1 || proc.payment_method === 'split') return 'Pagamento dividido';
   const method = payments[0]?.method ?? proc.payment_method;
   return labels[method] ?? method;

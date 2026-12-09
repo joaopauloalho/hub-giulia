@@ -67,7 +67,7 @@ function CreditForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
   </section>;
 }
 
-export function PatientCreditsPanel({ month }: { month: Date }) {
+export function PatientCreditsPanel({month,onCashChanged}:{month:Date;onCashChanged:()=>void}) {
   const [open,setOpen] = useState(false);
   const [rows,setRows] = useState<WalletEntry[]>([]);
   const [names,setNames] = useState<Record<string,string>>({});
@@ -103,7 +103,7 @@ export function PatientCreditsPanel({ month }: { month: Date }) {
   const received=rows.filter(row=>row.kind==='deposit').reduce((sum,row)=>sum+Number(row.amount),0);
   const refunded=rows.filter(row=>row.kind==='refund').reduce((sum,row)=>sum+Number(row.amount),0);
   return <section style={{marginBottom:18}}><div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,marginBottom:8}}><strong style={{display:'flex',alignItems:'center',gap:6}}><Wallet size={16}/> Créditos de pacientes</strong><button type="button" className="btn btn--secondary btn--sm" onClick={()=>setOpen(value=>!value)}><Plus size={15}/> Adicionar crédito</button></div>
-    {open&&<CreditForm onClose={()=>setOpen(false)} onSaved={()=>{setOpen(false);void refresh();}}/>}
+    {open&&<CreditForm onClose={()=>setOpen(false)} onSaved={()=>{setOpen(false);void refresh();onCashChanged();}}/>}
     {loading?<small className="page-sub">Consultando créditos…</small>:error?<div className="page-sub">Não foi possível carregar os créditos. <button type="button" className="btn btn--ghost btn--sm" onClick={()=>void refresh()}>Tentar novamente</button></div>:rows.length>0&&<div className="card" style={{padding:12,display:'grid',gap:8}}><div><strong>Entradas no mês: {money(received)}</strong><div className="page-sub">Estornos: {money(refunded)} · Entrada líquida: {money(received-refunded)}</div><small className="page-sub">Movimentos de caixa separados dos procedimentos realizados.</small></div><details><summary>Ver movimentações ({rows.length})</summary>{rows.map(row=><div key={row.id} style={{borderTop:'1px solid var(--border)',padding:'8px 0',display:'flex',justifyContent:'space-between',gap:8}}><div><strong>{names[row.patient_id]??'Paciente'}</strong><div className="page-sub">{row.cash_on.split('-').reverse().join('/')} · {row.method==='pix'?'Pix':'Dinheiro'}{row.notes?' · '+row.notes:''}</div></div><strong>{row.kind==='deposit'?'+':'−'} {money(Number(row.amount))}</strong></div>)}</details></div>}
   </section>;
 }
