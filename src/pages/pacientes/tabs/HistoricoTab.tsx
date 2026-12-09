@@ -8,6 +8,7 @@ import { useContracts } from '../../../hooks/useContracts';
 import { useTreatmentSessions, type TreatmentSessionRecord } from '../../../hooks/useTreatmentSessions';
 import { useToast } from '../../../hooks/useToast';
 import { getProcedureFinancials, procedureServiceNames } from '../../../lib/financeIntegrity';
+import { clinicToday } from '../../../lib/contactCalendar';
 import { supabase } from '../../../lib/supabase';
 import type { Contract, Procedure, ProcedurePayment } from '../../../types';
 
@@ -48,6 +49,63 @@ function clinicalTimeLabel(minutes: number) {
   const rest = normalized % 60;
   if (!hours) return `${rest} min`;
   return rest ? `${hours}h${String(rest).padStart(2, '0')}` : `${hours}h`;
+}
+
+type PendingEvaluation = { id: string; service_id: string | null; service_name_snapshot: string; window_end: string; appointment_id: string | null };
+function ClinicalEvaluationPanel({ proc }: { proc: ClinicalProcedure }) {
+  const { toast, confirm } = useToast();
+  const [rows, setRows] = useState<PendingEvaluation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [creating, setCreating] = useState(false);
+  const [itemId, setItemId] = useState(proc.items?.[0]?.id ?? '');
+  const [date, setDate] = useState(clinicToday);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    void supabase.from('procedure_returns').select('id,service_id,service_name_snapshot,window_end,appointment_id')
+      .eq('procedure_id', proc.id).eq('return_type','clinical_return').is('completed_at',null).is('dismissed_at',null)
+      .order('window_end').then(result => {
+        if (!alive) return;
+        setError(Boolean(result.error)); setRows((result.data ?? []) as PendingEvaluation[]); setLoading(false);
+      });
+    return () => { alive = false; };
+  }, [proc.id,reload]);
+  async function create() {
+    if (!itemId || !date || busy) return;
+    setBusy(true);
+    try {
+      const { error: rpcError } = await supabase.rpc('request_manual_clinical_return_v1', { p_procedure_item_id: itemId, p_due_on: date, p_notes: null });
+      if (rpcError) throw rpcError;
+      setCreating(false); setReload(v => v+1); toast.success('Retorno clínico cadastrado.');
+    } catch (reason) {
+      toast.error(String((reason as {message?: string})?.message ?? '').includes('RETURN_ALREADY_OPEN') ? 'Já existe um retorno aberto para este procedimento. Você pode dispensá-lo antes de cadastrar outro.' : 'Não foi possível cadastrar o retorno.');
+    } finally { setBusy(false); }
+  }
+  async function dismiss(row: PendingEvaluation) {
+    if (busy) return;
+    const ok = await confirm({title:'Dispensar retorno',message: row.appointment_id ? 'Retirar a pendência de retorno? O compromisso na agenda não será cancelado.' : 'Retirar este retorno da lista de acompanhamento, mantendo o histórico?'});
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const { error: rpcError } = await supabase.rpc('dismiss_procedure_return_v2',{p_return_id:row.id,p_reason:'Dispensado na ficha da paciente'});
+      if (rpcError) throw rpcError;
+      setReload(v=>v+1); toast.success('Retorno dispensado.');
+    } catch { toast.error('Não foi possível dispensar o retorno.'); } finally { setBusy(false); }
+  }
+  return <section aria-label="Retornos clínicos deste atendimento" style={{display:'grid',gap:8}}>
+    <strong style={{fontSize:12,textTransform:'uppercase'}}>Acompanhamento clínico</strong>
+    {loading ? <span className="page-sub">Carregando retornos…</span> : error ? <button className="btn btn--ghost btn--sm" onClick={()=>setReload(v=>v+1)}>Não foi possível carregar. Tentar novamente</button> : rows.length ? rows.map(row=><div key={row.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><span>{row.service_name_snapshot} · {row.window_end.split('-').reverse().join('/')}{row.appointment_id ? ' · Agendado' : ''}</span><button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={()=>void dismiss(row)}>Dispensar retorno</button></div>) : <span className="page-sub">Nenhum retorno clínico em aberto.</span>}
+    {!creating ? <button type="button" className="btn btn--secondary btn--sm" disabled={!proc.items?.length || busy || loading || error} onClick={()=>setCreating(true)}><Plus size={14}/> Criar lembrete de retorno</button> :
+      <div style={{display:'grid',gap:8}}>
+        <label>Procedimento<select className="field-input" value={itemId} onChange={e=>setItemId(e.target.value)}>{(proc.items??[]).map(i=><option value={i.id} key={i.id}>{i.name}</option>)}</select></label>
+        <label>Data da avaliação<input className="field-input" type="date" min={clinicToday()} value={date} onChange={e=>setDate(e.target.value)}/></label>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button className="btn btn--primary btn--sm" disabled={busy || !itemId || !date || date<clinicToday()} onClick={()=>void create()}>Salvar lembrete</button><button className="btn btn--ghost btn--sm" disabled={busy} onClick={()=>setCreating(false)}>Cancelar</button></div>
+        <span className="page-sub">Cria apenas um lembrete clínico para esta paciente; não altera as regras do catálogo nem marca horário na agenda.</span>
+      </div>}
+  </section>;
 }
 
 function ProcedureCard({ proc, contracts, treatmentSessions, settlingPaymentId, onReceive, onPhotos, onInjectables, onContract, onReturn, onEdit }: {
@@ -127,6 +185,7 @@ function ProcedureCard({ proc, contracts, treatmentSessions, settlingPaymentId, 
 
       {!isReturn && <section><strong style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '.04em' }}>Documentos</strong><div style={{ display: 'grid', gap: 7, marginTop: 8 }}>{contracts.length > 0 ? contracts.map(contract => <div key={contract.id} style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}><div><span style={{ fontSize: 13 }}>{contract.document_name_snapshot ?? contract.template?.name ?? 'Contrato'}</span><div className="page-sub">{CONTRACT_STATUS[contract.status]}</div></div>{contract.pdf_download_url && <a className="btn btn--ghost btn--sm" href={contract.pdf_download_url} target="_blank" rel="noopener noreferrer">Abrir PDF</a>}</div>) : <span className="page-sub">Nenhum documento vinculado a este atendimento.</span>}</div></section>}
 
+      {!isReturn && <ClinicalEvaluationPanel proc={proc}/>}
       {proc.notes && <section><strong style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '.04em' }}>{isReturn ? 'Resumo do retorno' : 'Resumo do atendimento'}</strong><p style={{ fontSize: 13, marginTop: 6, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{proc.notes}</p></section>}
       {proc.appointment_id && <div className="page-sub">Originado do agendamento {proc.appointment_id.slice(0, 8)}…</div>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
