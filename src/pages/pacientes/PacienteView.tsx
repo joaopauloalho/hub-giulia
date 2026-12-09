@@ -1,3 +1,4 @@
+import { PatientCreditBalance } from '../../components/PatientCreditBalance';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Archive, CalendarPlus, ClipboardPlus, HeartPulse, Mail, MessageCircle, Pencil, Phone, RotateCcw, StickyNote, Trash2, TrendingUp, X } from 'lucide-react';
@@ -191,6 +192,7 @@ export function PacienteView({ patient, archived = false, sourceAppointmentId, i
 
       {!archived && <div style={{ padding: '10px 14px 0' }}><PatientNextActionCard patientId={patient.id} appointmentId={sourceAppointmentId} /></div>}
 
+      <PatientCreditBalance patientId={patient.id} onOpen={()=>setTab('finance')} />
       <div className="patient-quick-actions" aria-label="Ações da paciente">
         {sourceAppointmentId && <button className="btn btn--primary btn--sm" onClick={attendance}><HeartPulse size={15} /> Atendimento</button>}
         <button className={`btn btn--sm ${sourceAppointmentId ? 'btn--secondary' : 'btn--primary'}`} onClick={register}><ClipboardPlus size={15} /> Registrar</button>

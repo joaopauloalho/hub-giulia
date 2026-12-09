@@ -21,6 +21,7 @@ import { useFinanceiro } from '../../hooks/useFinanceiro';
 import { useServicos } from '../../hooks/useServicos';
 import { useToast } from '../../hooks/useToast';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { PatientCreditsPanel } from './PatientCreditsPanel';
 import { FinanceiroReportPDF } from '../../components/FinanceiroReportPDF';
 import {
   getProcedureFinancials,
@@ -281,6 +282,7 @@ export function FinanceiroPage() {
         ) : (
           <>
             <SummaryCards summary={summary} />
+            <PatientCreditsPanel month={month} />
             <PixPendentes items={pixPendentes} onPagar={markPixPago} />
             <PagamentosPendentes items={pagamentosPendentes} onPagar={markPagamentoPago} />
 
