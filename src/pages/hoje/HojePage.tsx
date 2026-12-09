@@ -11,6 +11,7 @@ import { DailyContacts } from './DailyContacts';
 
 const SECTIONS = [
   { key: 'crm', title: 'Pendências do CRM', hint: 'Propostas, negociações e contatos programados' },
+  { key: 'protocols', title: 'Protocolos para agendar', hint: 'Sessões contratadas restantes, sem próximo compromisso identificado' },
   { key: 'clinical', title: 'Retornos clínicos', hint: 'Sugestões recentes, ainda não realizadas ou agendadas' },
   { key: 'lancar', title: 'Lançar', hint: 'Visitas sem atendimento' },
   { key: 'cobrar', title: 'Cobrar', hint: 'Pagamentos em aberto' },
@@ -25,10 +26,10 @@ export function HojePage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const expanded = searchParams.get('lista');
-  const { today, loading, launch, clinical, crm, charge, refresh } = useHoje();
+  const { today, loading, launch, clinical, crm, protocols, charge, refresh } = useHoje();
   const { toast } = useToast();
   const [busyId, setBusyId] = useState<string | null>(null);
-  const sections = { lancar: launch, crm, clinical, cobrar: charge };
+  const sections = { lancar: launch, crm, protocols, clinical, cobrar: charge };
 
   const openRow = async (row: HojeRow) => {
     if (row.action === 'whatsapp') {
@@ -73,7 +74,7 @@ export function HojePage() {
           {data.rows.length > 5 && expanded !== section.key && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setSearchParams({ lista: section.key })}>Ver todos</button>}
           {expanded === section.key && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setSearchParams({})}>Voltar</button>}
         </div>
-        {data.error ? <div className="card simple-empty" role="alert">{data.error}</div> : shown.rows.length === 0 ? <div className="card simple-empty"><span className="page-sub">{section.key === 'lancar' ? 'Nada para lançar.' : section.key === 'crm' ? 'Nenhuma pendência do CRM.' : section.key === 'clinical' ? 'Nenhum retorno clínico recente para avaliar.' : 'Nada para cobrar.'}</span></div> : <div className="simple-list">
+        {data.error ? <div className="card simple-empty" role="alert">{data.error}</div> : shown.rows.length === 0 ? <div className="card simple-empty"><span className="page-sub">{section.key === 'lancar' ? 'Nada para lançar.' : section.key === 'crm' ? 'Nenhuma pendência do CRM.' : section.key === 'protocols' ? 'Nenhuma sessão contratada para agendar.' : section.key === 'clinical' ? 'Nenhum retorno clínico recente para avaliar.' : 'Nada para cobrar.'}</span></div> : <div className="simple-list">
           {shown.rows.map(row => <article key={row.id} className="card simple-row">
             <div className="simple-row__body"><strong>{row.name}</strong><span className="page-sub">{row.detail}</span></div>
             <button type="button" className="btn btn--primary btn--sm" disabled={busyId === row.id} onClick={() => void openRow(row)}>{row.actionLabel}</button>

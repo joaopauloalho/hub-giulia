@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { signedInClient } from './helpers';
+import { anonClient, signedInClient } from './helpers';
 
 type E2EState = { patientId: string };
 const readState = async () => JSON.parse(await fs.readFile('.e2e-state.json', 'utf8')) as E2EState;
@@ -152,4 +152,51 @@ test('configured combo expands into clinical sessions, charges once and survives
   const crossTenantSessions = await b.from('procedure_treatment_sessions_v1').select('redemption_id').eq('package_id', packageId);
   expect(crossTenantSessions.error).toBeNull();
   expect(crossTenantSessions.data).toEqual([]);
+});
+
+test('protocol sessions suppress only their own automatic return, keep standalone evaluations, and remain owner scoped', async () => {
+  const a = await signedInClient('a');
+  const b = await signedInClient('b');
+  const patient = await a.from('patients').insert({ name: 'E2E Protocol ' + randomUUID().slice(0, 8) }).select('id').single();
+  expect(patient.error).toBeNull();
+  const patientId = patient.data!.id;
+  const service = await createService(a, { name: 'E2E Return eligible service', type: 'servico', price: 100 });
+  const settings = await a.from('services').update({ return_enabled: true, return_type: 'clinical_return', return_min_days: 15, return_max_days: 21 }).eq('id', service.id);
+  expect(settings.error).toBeNull();
+  const pack = await a.rpc('create_manual_package_v1', {
+    p_idempotency_key: randomUUID(), p_patient_id: patientId, p_title: 'E2E TEST Protocol sessions', p_source_type: 'manual',
+    p_items: [{ service_id: service.id, quantity: 2, commercial_value: 200 }],
+    p_valid_from: null, p_valid_until: null, p_reason: 'E2E TEST', p_notes: null,
+  });
+  expect(pack.error).toBeNull();
+  const packageId = (Array.isArray(pack.data) ? pack.data[0] : pack.data)!.id;
+  const activation = await a.rpc('activate_package_v1', { p_package_id: packageId, p_idempotency_key: randomUUID() });
+  expect(activation.error).toBeNull();
+  const item = await a.from('patient_package_items').select('id').eq('package_id', packageId).single();
+  expect(item.error).toBeNull();
+  const first = await registerCoveredSession(a, patientId, service.id, item.data!.id, 100);
+  const returns = await a.from('procedure_returns').select('dismissed_at,completed_at').eq('procedure_id', first);
+  expect(returns.error).toBeNull();
+  expect(returns.data?.filter(row => !row.dismissed_at && !row.completed_at)).toEqual([]);
+  const queue = await a.rpc('list_daily_protocol_sessions_v1');
+  expect(queue.error).toBeNull();
+  expect(Number(queue.data?.find((row: { package_id: string }) => row.package_id === packageId)?.remaining)).toBe(1);
+  const forbidden = await b.rpc('list_daily_protocol_sessions_v1');
+  expect(forbidden.error).toBeNull();
+  expect(forbidden.data?.some((row: { package_id: string }) => row.package_id === packageId)).toBe(false);
+  expect((await anonClient().rpc('list_daily_protocol_sessions_v1')).error).not.toBeNull();
+  const standalone = await a.rpc('create_procedure_v4', {
+    p_idempotency_key: randomUUID(), p_patient_id: patientId, p_appointment_id: null, p_performed_at: new Date().toISOString(),
+    p_items: [{ service_id: service.id, qty: 1, final_price: 0 }], p_payment_entries: [], p_injectable_maps: [],
+    p_coverages: [], p_materials: [], p_notes: 'E2E TEST standalone',
+  });
+  expect(standalone.error).toBeNull();
+  const standaloneId = (Array.isArray(standalone.data) ? standalone.data[0] : standalone.data)!.id;
+  const standaloneReturns = await a.from('procedure_returns').select('id').eq('procedure_id', standaloneId).is('dismissed_at', null).is('completed_at', null);
+  expect(standaloneReturns.error).toBeNull();
+  expect(standaloneReturns.data).toHaveLength(1);
+  await registerCoveredSession(a, patientId, service.id, item.data!.id, 100);
+  const done = await a.rpc('list_daily_protocol_sessions_v1');
+  expect(done.error).toBeNull();
+  expect(done.data?.some((row: { package_id: string }) => row.package_id === packageId)).toBe(false);
 });
