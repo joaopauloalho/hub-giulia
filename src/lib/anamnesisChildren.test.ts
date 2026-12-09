@@ -3,6 +3,8 @@ import {
   MAX_ANAMNESIS_CHILDREN,
   parseAnamnesisChildren,
   resizeAnamnesisChildren,
+  readAnamnesisChildrenNote,
+  serializeAnamnesisChildrenNote,
   summarizeAnamnesisChildren,
   updateAnamnesisChild,
 } from './anamnesisChildren';
@@ -27,6 +29,16 @@ describe("optional children data in women's health anamnesis", () => {
     expect(parseAnamnesisChildren(resizeAnamnesisChildren(serialized, 1))).toEqual([
       { nome: 'Ana', sexo: 'Feminino' },
     ]);
+  });
+
+  it('stores free notes and reads legacy arrays without rewriting them', () => {
+    const note = '2 meninas e 1 menino ';
+    expect(readAnamnesisChildrenNote(serializeAnamnesisChildrenNote(note))).toBe(note);
+    expect(summarizeAnamnesisChildren(serializeAnamnesisChildrenNote(note))).toBe(note.trim());
+    expect(summarizeAnamnesisChildren(serializeAnamnesisChildrenNote('   '))).toBe('Não informado');
+    expect(readAnamnesisChildrenNote('[{"nome":"Ana","sexo":"Feminino"}]')).toBe('Filho(a) 1: Ana · Feminino');
+    expect(readAnamnesisChildrenNote('[{"nome":"","sexo":""}]')).toBe('');
+    expect(summarizeAnamnesisChildren('not-json')).toBe('Não informado');
   });
 
   it('limits the number of records and ignores out-of-range updates', () => {
