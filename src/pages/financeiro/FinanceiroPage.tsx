@@ -10,6 +10,7 @@ import {
   Clock,
   Download,
   Loader2,
+  Percent,
   ReceiptText,
   Trash2,
   TrendingDown,
@@ -60,7 +61,7 @@ function SummaryCards({ summary }: { summary: MonthlyFinanceSummary }) {
     { label: 'Caixa após custos', value: summary.lucro, icon: TrendingUp, color: summary.lucro >= 0 ? 'var(--green)' : 'var(--red)', bg: summary.lucro >= 0 ? '#f0fdf4' : '#fef2f2', border: summary.lucro >= 0 ? '#bbf7d0' : '#fecaca' },
   ];
 
-  const renderCards = (items: typeof cards) => (
+  const renderCards = (items: typeof cards, showMargin = false) => (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(132px, 1fr))', gap: 10 }}>
       {items.map(({ label, value, icon: Icon, color, bg, border }) => (
         <div key={label} style={{ padding: '14px 10px', background: bg, borderRadius: 12, border: `1px solid ${border}`, textAlign: 'center' }}>
@@ -69,6 +70,12 @@ function SummaryCards({ summary }: { summary: MonthlyFinanceSummary }) {
           <div style={{ fontWeight: 700, color, fontSize: '0.95rem' }}>{currency(value)}</div>
         </div>
       ))}
+      {showMargin && <div aria-label="Margem de caixa após taxas e custos" className="card" style={{ padding: '14px 10px', background: 'var(--bg-2)', borderRadius: 12, border: '1px solid var(--border)', textAlign: 'center' }}>
+        <Percent size={18} style={{ color: 'var(--text-3)', marginBottom: 6 }} />
+        <div style={{ fontSize: '0.72rem', color: 'var(--text-3)', marginBottom: 4 }}>Margem de caixa</div>
+        <div style={{ fontWeight: 700, fontSize: '0.95rem', color: summary.margemCaixa === null ? 'var(--text-3)' : summary.margemCaixa < 0 ? 'var(--red)' : 'var(--green)' }}>{summary.margemCaixa === null ? '—' : summary.margemCaixa.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%'}</div>
+        <div className="page-sub" style={{ fontSize: '0.63rem', marginTop: 3 }}>{summary.margemCaixa === null ? 'Sem entradas positivas' : 'Após taxas e custos'}</div>
+      </div>}
     </div>
   );
 
@@ -90,8 +97,8 @@ function SummaryCards({ summary }: { summary: MonthlyFinanceSummary }) {
       </section>
       <section aria-label="Fluxo de caixa">
         <h2 style={{ fontSize: '0.95rem', margin: '0 0 9px' }}>Fluxo de caixa</h2>
-        {renderCards(cards)}
-        <p className="page-sub" style={{ marginTop: 6, marginBottom: 0 }}>Recebido no caixa inclui antecipações e pagamentos de outros meses, sem permutas. Taxas e custos são descontados separadamente.</p>
+        {renderCards(cards, true)}
+        <p className="page-sub" style={{ marginTop: 6, marginBottom: 0 }}>Recebido no caixa inclui antecipações e pagamentos de outros meses, sem permutas. Taxas e custos são descontados separadamente. Margem de caixa = caixa após custos ÷ recebido no caixa; não inclui despesas gerais não registradas e pode variar com antecipações.</p>
       </section>
     </div>
   );

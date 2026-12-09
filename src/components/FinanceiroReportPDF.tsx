@@ -74,9 +74,13 @@ export function FinanceiroReportPDF({ month, summary, procedures, services }: {
               <Text style={styles.value}>{currency(value)}</Text>
             </View>
           ))}
+          <View style={styles.card}>
+            <Text style={styles.label}>Margem de caixa apos taxas e custos</Text>
+            <Text style={styles.value}>{summary.margemCaixa === null ? 'Sem entradas positivas' : summary.margemCaixa.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%'}</Text>
+          </View>
         </View>
 
-        <Text style={{ color: '#666', marginBottom: 10 }}>Total comercial = procedimentos + antecipacoes - creditos utilizados - estornos. Caixa por data de recebimento, sem permutas. A tabela abaixo detalha apenas os atendimentos.</Text>
+        <Text style={{ color: '#666', marginBottom: 10 }}>Total comercial = procedimentos + antecipacoes - creditos utilizados - estornos. Caixa por data de recebimento, sem permutas. Margem = caixa apos custos / recebido no caixa, sem despesas gerais nao registradas. A tabela abaixo detalha apenas os atendimentos.</Text>
 
         <View style={styles.tableHeader}>
           <Text style={styles.cDate}>Data</Text>
