@@ -33,6 +33,7 @@ export function useHoje() {
   const [loading, setLoading] = useState(true);
   const [launch, setLaunch] = useState<Section<HojeRow>>(empty);
   const [call, setCall] = useState<Section<HojeRow>>(empty);
+  const [protocols, setProtocols] = useState<Section<HojeRow>>(empty);
   const [clinical, setClinical] = useState<Section<HojeRow>>(empty);
   const [crm, setCrm] = useState<Section<HojeRow>>(empty);
   const [charge, setCharge] = useState<Section<HojeRow>>(empty);
@@ -45,7 +46,7 @@ export function useHoje() {
     const clinicalCutoff = addDays(todayIso, -30);
     const since = `${addDays(todayIso, -14)}T00:00:00-03:00`;
 
-    const [visitResult, returnResult, followResult, peopleResult, templateResult, procedurePayResult, pixResult, packagePayResult, crmResult] = await Promise.all([
+    const [visitResult, returnResult, followResult, peopleResult, templateResult, procedurePayResult, pixResult, packagePayResult, crmResult, protocolsResult] = await Promise.all([
       loadVisits(since, now),
       supabase.rpc('list_procedure_returns_v2'),
       loadFollowups(todayIso),
@@ -55,6 +56,7 @@ export function useHoje() {
       supabase.from('pix_installments').select(POSTGREST_SELECT.financePixPending).is('paid_at', null),
       loadUnpaidPackages(),
       loadCrmRows(),
+      supabase.rpc('list_daily_protocol_sessions_v1'),
     ]);
 
     if (visitResult.error) setLaunch({ rows: [], error: 'Não foi possível ver as visitas sem atendimento.' });
@@ -89,6 +91,13 @@ export function useHoje() {
     });
     setClinical({ rows: buildCallRows({ returns, followups: [], birthdays: [], todayIso }), error: returnResult.error ? 'Não foi possível carregar os retornos clínicos.' : null });
     setCrm(crmResult);
+    type ProtocolRow = { package_id: string; patient_id: string; patient_name: string; protocol_name: string; remaining: number | string };
+    setProtocols({ rows: protocolsResult.error ? [] : ((protocolsResult.data ?? []) as ProtocolRow[]).map(item => ({
+      id: 'protocol:' + item.package_id, name: item.patient_name,
+      detail: item.protocol_name + ' · ' + Number(item.remaining).toLocaleString('pt-BR') + ' ' + (Number(item.remaining) === 1 ? 'sessão restante' : 'sessões restantes'),
+      action: 'patient', actionLabel: 'Abrir ficha', phone: null, patientId: item.patient_id, returnId: null, message: null,
+      href: '/pacientes/' + item.patient_id,
+    })), error: protocolsResult.error ? 'Não foi possível carregar as sessões de protocolo.' : null });
     setCall({
       rows: callError ? [] : buildCallRows({
         returns,
@@ -125,7 +134,7 @@ export function useHoje() {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
-  return { today, loading, launch, call, clinical, crm, charge, refresh };
+  return { today, loading, launch, call, clinical, crm, protocols, charge, refresh };
 }
 
 async function loadVisits(since: string, now: Date): Promise<{ visits: LaunchVisit[]; error: boolean }> {
