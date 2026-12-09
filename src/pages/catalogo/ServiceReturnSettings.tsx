@@ -59,21 +59,22 @@ export function ServiceReturnSettings() {
   return (
     <section className="card" style={{ marginTop: '16px', padding: '18px' }}>
       <div style={{ display: 'flex', gap: '10px', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-        <div><h2 className="card-title" style={{ margin: 0 }}>Acompanhamento após o procedimento</h2><p className="page-sub">Defina quais serviços geram retorno clínico ou recomendação de nova sessão.</p></div>
+        <div><h2 className="card-title" style={{ margin: 0 }}>Acompanhamento após o procedimento</h2><p className="page-sub">Defina quais serviços avulsos geram retorno clínico ou recomendação de nova sessão. Protocolos são acompanhados pelas sessões contratadas.</p></div>
         <RotateCcw size={20} color="var(--primary)" />
       </div>
       <div style={{ display: 'grid', gap: '8px' }}>
         {servicos.map(service => {
           const row = service as FollowUpService;
-          const active = row.return_enabled ?? false;
+          const protocol = row.type === 'combo' || row.type === 'plano';
+          const active = !protocol && (row.return_enabled ?? false);
           return (
-            <button key={row.id} className="card" style={{ textAlign: 'left', padding: '12px', cursor: 'pointer' }} onClick={() => setEditing(row)}>
+            <button key={row.id} className="card" style={{ textAlign: 'left', padding: '12px', cursor: 'pointer' }} disabled={protocol} onClick={() => setEditing(row)}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'center' }}>
                 <strong>{row.name}</strong>
-                <span className={`badge ${active ? 'badge--green' : 'badge--gray'}`}>{active ? 'Ativo' : 'Desativado'}</span>
+                <span className={`badge ${active ? 'badge--green' : 'badge--gray'}`}>{protocol ? 'Protocolo' : active ? 'Ativo' : 'Desativado'}</span>
               </div>
               <div className="page-sub" style={{ marginTop: '4px' }}>
-                {active
+                {protocol ? 'Acompanhamento pelas sessões contratadas, sem retorno automático.' : active
                   ? `${row.return_type === 'next_session' ? 'Nova sessão' : 'Retorno clínico'} · ${row.return_min_days}–${row.return_max_days} dias`
                   : row.return_min_days !== null || row.return_max_days !== null
                     ? `Regra antiga preservada: ${row.return_min_days ?? '—'}–${row.return_max_days ?? '—'} dias (não gera novos retornos)`
