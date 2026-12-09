@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CreditCard, Loader2 } from 'lucide-react';
+import { PatientCreditHistory } from '../../../components/PatientCreditHistory';
 import { ReceivablePaymentModal } from '../../../components/ReceivablePaymentModal';
 import { usePatient360Overview } from '../../../hooks/usePatient360';
 import { useReceivables, type OpenReceivable } from '../../../hooks/useReceivables';
@@ -21,6 +22,7 @@ export function FinanceiroPacienteTab({ patientId }: { patientId: string }) {
   };
 
   return <div style={{ display: 'grid', gap: 12 }}>
+    <PatientCreditHistory patientId={patientId} />
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10 }}>
       <div className="card" style={{ padding: 14 }}><div className="page-sub">Total vendido</div><strong>{formatPatientMoney(finance.total)}</strong></div>
       <div className="card" style={{ padding: 14 }}><div className="page-sub">Recebido</div><strong>{formatPatientMoney(finance.received)}</strong></div>
