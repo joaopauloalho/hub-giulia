@@ -13,7 +13,7 @@ import {
   type HojeRow,
   type LaunchVisit,
 } from '../lib/hoje';
-import { clinicTodayIso } from '../lib/returnStatus';
+import { clinicTodayIso, supersededReturnIds } from '../lib/returnStatus';
 import { DEFAULT_COMMUNICATION_TEMPLATES } from '../lib/communications';
 import type { ProcedurePayment, PixInstallment } from '../types';
 
@@ -68,7 +68,15 @@ export function useHoje() {
     const callError = returnResult.error || followResult.error || peopleResult.error
       ? 'Não foi possível montar quem chamar.'
       : null;
-    const returns: CallReturn[] = ((returnResult.data ?? []) as Array<Record<string, string | null>>).flatMap(row => {
+    const returnRows = (returnResult.data ?? []) as Array<Record<string, string | null>>;
+    const superseded = supersededReturnIds(returnRows.map(row => ({
+      id: row.id ?? '', patientId: row.patient_id, serviceId: row.service_id,
+      returnType: row.return_type ?? 'clinical_return', procedureDate: row.procedure_date ?? '',
+      contactedAt: row.contacted_at, appointmentId: row.appointment_id,
+      completedAt: row.completed_at, dismissedAt: row.dismissed_at,
+    })));
+    const returns: CallReturn[] = returnRows.flatMap(row => {
+      if (superseded.has(row.id ?? '')) return [];
       if (row.completed_at || row.dismissed_at) return [];
       if (row.appointment_id && !['cancelado', 'nao_compareceu'].includes(row.appointment_status ?? '')) return [];
       if (!row.window_start || row.window_start > todayIso || !row.window_end || row.window_end < clinicalCutoff) return [];

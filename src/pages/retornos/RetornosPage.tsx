@@ -4,7 +4,7 @@ import { Clock3, Search } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { buildWhatsAppUrl } from '../../lib/whatsapp';
 import { returnWhatsappMessage } from '../../lib/returnContact';
-import { clinicTodayIso, isArchivedReturn } from '../../lib/returnStatus';
+import { clinicTodayIso, isArchivedReturn, supersededReturnIds } from '../../lib/returnStatus';
 import { agendaRange, clinicLocalToIso, clinicTime } from '../../lib/agendaTime';
 import { useRetornos, type RetornoInfo } from '../../hooks/useRetornos';
 import { useAgenda } from '../../hooks/useAgenda';
@@ -18,7 +18,7 @@ type Filter = 'all' | 'in_window' | 'overdue' | 'upcoming' | 'scheduled' | 'comp
 const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: 'all', label: 'Todos' }, { value: 'in_window', label: 'Na janela' },
   { value: 'overdue', label: 'Atrasados' }, { value: 'upcoming', label: 'Próximos' },
-  { value: 'scheduled', label: 'Agendados' }, { value: 'completed', label: 'Concluídos' }, { value: 'history', label: 'Histórico antigo' },
+  { value: 'scheduled', label: 'Agendados' }, { value: 'completed', label: 'Concluídos' }, { value: 'history', label: 'Histórico antigo / substituídos' },
 ];
 
 function isArchived(item: RetornoInfo) {
@@ -59,19 +59,21 @@ export function RetornosPage() {
     return true;
   }), [retornos, patientId, search, service, fromDate, toDate]);
 
-  const filtered = useMemo(() => base.filter(item => {
-    if (filter === 'history') return isArchived(item);
-    if (filter === 'all') return !isArchived(item);
-    if (isArchived(item)) return false;
+  const superseded = useMemo(() => supersededReturnIds(retornos), [retornos]);
+  const archived = (item: RetornoInfo) => isArchived(item) || superseded.has(item.id);
+  const filtered = base.filter(item => {
+    if (filter === 'history') return archived(item);
+    if (filter === 'all') return !archived(item);
+    if (archived(item)) return false;
     if (filter === 'in_window') return !item.completedAt && !item.dismissedAt && item.operationalStatus !== 'scheduled' && ['available', 'due_soon'].includes(item.temporalStatus);
     if (filter === 'overdue') return !item.completedAt && !item.dismissedAt && item.operationalStatus !== 'scheduled' && item.temporalStatus === 'overdue';
     if (filter === 'upcoming') return !item.completedAt && !item.dismissedAt && item.operationalStatus !== 'scheduled' && item.temporalStatus === 'waiting';
     if (filter === 'scheduled') return item.operationalStatus === 'scheduled';
     return item.operationalStatus === 'completed' || item.operationalStatus === 'dismissed';
-  }), [base, filter]);
+  });
 
-  const attention = base.filter(item => item.needsAttention && !isArchived(item));
-  const upcoming = base.filter(item => !item.completedAt && !item.dismissedAt && item.operationalStatus !== 'scheduled' && item.temporalStatus === 'waiting');
+  const attention = base.filter(item => item.needsAttention && !archived(item));
+  const upcoming = base.filter(item => !archived(item) && !item.completedAt && !item.dismissedAt && item.operationalStatus !== 'scheduled' && item.temporalStatus === 'waiting');
   const scheduled = base.filter(item => item.operationalStatus === 'scheduled');
   const history = base.filter(item => item.operationalStatus === 'completed' || item.operationalStatus === 'dismissed');
 
@@ -105,7 +107,7 @@ export function RetornosPage() {
     {loading && <div style={{ display: 'grid', gap: 10 }}><Skeleton height={180} /><Skeleton height={180} /></div>}
     {!loading && error && <div className="card" style={{ textAlign: 'center' }}><p style={{ color: 'var(--red)', marginBottom: 12 }}>{error}</p><button className="btn btn--secondary btn--sm" onClick={() => void refresh()}>Tentar novamente</button></div>}
     {!loading && !error && filter !== 'all' && <div style={{ display: 'grid', gap: 10 }}>{filtered.map(card)}{filtered.length === 0 && <EmptyState title="Nenhum retorno neste filtro." detail="Ajuste os filtros ou acompanhe a fila principal." />}</div>}
-    {!loading && !error && filter === 'all' && <div style={{ display: 'grid', gap: 24 }}>{attention.length === 0 && upcoming.length === 0 && scheduled.length === 0 && <EmptyState title="Nenhum retorno precisa de atenção hoje." detail="Os próximos retornos aparecerão aqui conforme os atendimentos forem realizados." />}{attention.length > 0 && <section><h2 className="card-title">Precisa de atenção</h2><div style={{ display: 'grid', gap: 10 }}>{attention.map(card)}</div></section>}{upcoming.length > 0 && <section><h2 className="card-title">Próximos</h2><div style={{ display: 'grid', gap: 10 }}>{upcoming.map(card)}</div></section>}{scheduled.length > 0 && <section><h2 className="card-title">Agendados</h2><div style={{ display: 'grid', gap: 10 }}>{scheduled.map(card)}</div></section>}{(history.length > 0 || base.some(isArchived)) && <p className="page-sub">Retornos concluídos, dispensados e antigos permanecem nos filtros de histórico.</p>}</div>}
+    {!loading && !error && filter === 'all' && <div style={{ display: 'grid', gap: 24 }}>{attention.length === 0 && upcoming.length === 0 && scheduled.length === 0 && <EmptyState title="Nenhum retorno precisa de atenção hoje." detail="Os próximos retornos aparecerão aqui conforme os atendimentos forem realizados." />}{attention.length > 0 && <section><h2 className="card-title">Precisa de atenção</h2><div style={{ display: 'grid', gap: 10 }}>{attention.map(card)}</div></section>}{upcoming.length > 0 && <section><h2 className="card-title">Próximos</h2><div style={{ display: 'grid', gap: 10 }}>{upcoming.map(card)}</div></section>}{scheduled.length > 0 && <section><h2 className="card-title">Agendados</h2><div style={{ display: 'grid', gap: 10 }}>{scheduled.map(card)}</div></section>}{(history.length > 0 || base.some(archived)) && <p className="page-sub">Retornos concluídos, dispensados, antigos e sugestões substituídas por um atendimento mais recente permanecem no histórico.</p>}</div>}
     {scheduleReturn && <ReturnScheduleDrawer item={scheduleReturn} date={scheduleDate} time={scheduleTime} saving={scheduling} onDate={setScheduleDate} onTime={setScheduleTime} onSave={() => void submitSchedule()} onClose={() => setScheduleReturn(null)} />}
   </div>;
 }

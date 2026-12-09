@@ -4,6 +4,7 @@ import {
   classifyReturnWindow,
   returnNeedsAttention,
   isArchivedReturn,
+  supersededReturnIds,
 } from './returnStatus';
 
 describe('returnStatus', () => {
@@ -82,5 +83,22 @@ describe('daily clinical suggestions', () => {
     expect(isArchivedReturn({ ...old, completedAt: '2026-06-05' }, '2026-12-07')).toBe(false);
     expect(isArchivedReturn({ ...old, dismissedAt: '2026-06-05' }, '2026-12-07')).toBe(false);
     expect(classifyReturnOperation({ ...old, appointmentId: 'a', appointmentStatus: 'nao_compareceu' })).toBe('open');
+  });
+});
+
+describe('superseded clinical suggestions', () => {
+  const first = { id: 'old', patientId: 'p', serviceId: 's', returnType: 'clinical_return', procedureDate: '2026-11-13' };
+  const latest = { ...first, id: 'new', procedureDate: '2026-11-19' };
+  it('keeps only the newer automatic suggestion even when it is not yet due', () => {
+    expect([...supersededReturnIds([latest, first])]).toEqual(['old']);
+    expect([...supersededReturnIds([first, { ...latest, completedAt: '2026-12-08' }])]).toEqual(['old']);
+  });
+  it('preserves explicit contact, appointments, same-day and unrelated services/patients', () => {
+    expect(supersededReturnIds([{ ...first, contactedAt: '2026-11-20' }, latest]).size).toBe(0);
+    expect(supersededReturnIds([{ ...first, appointmentId: 'a' }, latest]).size).toBe(0);
+    expect(supersededReturnIds([first, { ...latest, procedureDate: first.procedureDate }]).size).toBe(0);
+    expect(supersededReturnIds([first, { ...latest, serviceId: 'other' }]).size).toBe(0);
+    expect(supersededReturnIds([first, { ...latest, patientId: 'other' }]).size).toBe(0);
+    expect(supersededReturnIds([first, { ...latest, returnType: 'next_session' }]).size).toBe(0);
   });
 });

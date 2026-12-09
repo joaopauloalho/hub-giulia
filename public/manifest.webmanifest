@@ -3,7 +3,7 @@
   "name": "Hub Giulia",
   "short_name": "Hub Giulia",
   "description": "Ferramenta operacional da Clínica Dra. Giulia Assis",
-  "start_url": "/dashboard",
+  "start_url": "/hoje",
   "scope": "/",
   "display": "standalone",
   "background_color": "#fffafb",
