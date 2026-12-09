@@ -7,6 +7,7 @@ import { useHoje } from '../../hooks/useHoje';
 import { useToast } from '../../hooks/useToast';
 import { Skeleton } from '../../components/ui/Skeleton';
 import '../simple/simple.css';
+import { RoutinePage } from './RoutinePage';
 import { DailyContacts } from './DailyContacts';
 
 const SECTIONS = [
@@ -22,7 +23,7 @@ function formatToday(iso: string) {
   return new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, day)));
 }
 
-export function HojePage() {
+function LegacyHojePage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const expanded = searchParams.get('lista');
@@ -86,3 +87,5 @@ export function HojePage() {
     <p className="page-sub" style={{ marginTop: 28 }}><Link to="/dashboard">Desempenho do mês</Link></p>
   </div>;
 }
+
+export function HojePage() { const [params] = useSearchParams(); return params.has('lista') ? <LegacyHojePage /> : <RoutinePage />; }

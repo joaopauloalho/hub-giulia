@@ -8,6 +8,7 @@ export const HOJE_VISIT_LOOKBACK_DAYS = 14;
 export type HojeAction = 'whatsapp' | 'register' | 'patient' | 'agenda';
 
 export type HojeRow = {
+  dueDate?: string | null;
   id: string;
   name: string;
   detail: string;

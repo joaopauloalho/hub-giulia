@@ -8,7 +8,8 @@ import { useGoogleCalendar } from '../../hooks/useGoogleCalendar';
 import { useRetornos } from '../../hooks/useRetornos';
 import { useServicos } from '../../hooks/useServicos';
 import { useToast } from '../../hooks/useToast';
-import { useMediaQuery } from '../../hooks/useMediaQuery';
+import './calendar-grid.css';
+import { CalendarGrid } from './CalendarGrid';
 import type { Patient } from '../../types';
 import { addIsoDays, addIsoMonths, agendaRange, clinicDateIso, clinicTime, startOfClinicMonth, startOfClinicWeek } from '../../lib/agendaTime';
 import { AgendaFormDrawer } from './AgendaFormDrawer';
@@ -110,7 +111,6 @@ export function AgendaV2Page() {
   const requestedServiceId = searchParams.get('service_id');
   const requestedDate = searchParams.get('date');
   const routePatient = (location.state as { patient?: PatientSeed } | null)?.patient ?? null;
-  const mobile = useMediaQuery('(max-width: 767px)');
   const [view, setView] = useState<View>(() => window.matchMedia('(max-width: 767px)').matches ? 'day' : 'week');
   const [anchor, setAnchor] = useState(() => isIsoDate(requestedDate) ? requestedDate! : clinicDateIso());
   const [filter, setFilter] = useState<Filter>('all');
@@ -128,8 +128,7 @@ export function AgendaV2Page() {
   const { retornos } = useRetornos(servicos);
   const google = useGoogleCalendar();
 
-  useEffect(() => { if (mobile && view === 'week') setView('day'); }, [mobile, view]);
-  useEffect(() => { if (isIsoDate(requestedDate) && requestedDate !== anchor) setAnchor(requestedDate!); }, [anchor, requestedDate]);
+  useEffect(() => { if (isIsoDate(requestedDate)) setAnchor(requestedDate!); }, [requestedDate]);
 
   const rows = useMemo(() => agenda.agendamentos.filter(appointment => { if (filter !== 'all' && appointment.status !== filter) return false; const term = search.trim().toLocaleLowerCase('pt-BR'); return !term || `${appointment.patient?.name ?? ''} ${appointment.patient?.phone ?? ''}`.toLocaleLowerCase('pt-BR').includes(term); }), [agenda.agendamentos, filter, search]);
   const grouped = useMemo(() => { const groups = new Map<string, AgendaAppointment[]>(); rows.forEach(appointment => { const date = clinicDateIso(appointment.scheduled_at); groups.set(date, [...(groups.get(date) ?? []), appointment]); }); return groups; }, [rows]);
@@ -150,7 +149,6 @@ export function AgendaV2Page() {
     });
     return groups;
   },[visibleIcloud]);
-  const counts = { total: agenda.agendamentos.length, confirmado: agenda.agendamentos.filter(item => item.status === 'confirmado').length, realizado: agenda.agendamentos.filter(item => item.status === 'realizado').length, pendente: agenda.agendamentos.filter(item => item.status === 'pendente').length };
   const start = view === 'week' ? startOfClinicWeek(anchor) : startOfClinicMonth(anchor);
   const days = view === 'week' ? Array.from({ length: 7 }, (_, index) => addIsoDays(start, index)) : Array.from({ length: Math.round((noon(addIsoMonths(start, 1)).getTime() - noon(start).getTime()) / 86400000) }, (_, index) => addIsoDays(start, index));
   const returnIds = new Set(retornos.map(item => item.appointmentId).filter(Boolean));
@@ -158,12 +156,11 @@ export function AgendaV2Page() {
   const move = (delta: number) => setAnchor(view === 'day' ? addIsoDays(anchor, delta) : view === 'week' ? addIsoDays(anchor, delta * 7) : addIsoMonths(anchor, delta));
 
   return <div className="page">
-    <div className="page-header"><div><h1 className="page-title">Agenda</h1><p className="page-sub">{view === 'day' ? format(noon(anchor), "d 'de' MMMM", { locale: ptBR }) : view === 'week' ? `${format(noon(startOfClinicWeek(anchor)), 'd MMM', { locale: ptBR })} – ${format(noon(addIsoDays(startOfClinicWeek(anchor), 6)), 'd MMM', { locale: ptBR })}` : format(noon(startOfClinicMonth(anchor)), 'MMMM yyyy', { locale: ptBR })}</p></div><button className="btn btn--primary btn--md" onClick={() => openCreate()}><Plus size={16} /> Nova consulta</button></div>
-    <div className="card" style={{ padding: 10, marginBottom: 10, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}><button className="icon-btn" onClick={() => move(-1)} aria-label="Período anterior"><ChevronLeft size={18} /></button><button className="btn btn--secondary btn--sm" onClick={() => setAnchor(clinicDateIso())}>Hoje</button><button className="icon-btn" onClick={() => move(1)} aria-label="Próximo período"><ChevronRight size={18} /></button><div style={{ flex: 1 }} />{(['day', 'week', 'month'] as View[]).filter(option => !(mobile && option === 'week')).map(option => <button key={option} className={`btn btn--sm ${view === option ? 'btn--primary' : 'btn--ghost'}`} onClick={() => setView(option)}>{option === 'day' ? 'Dia' : option === 'week' ? 'Semana' : 'Mês'}</button>)}</div>
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(105px,1fr))', gap: 8, marginBottom: 10 }}><div className="card" style={{ padding: 10 }}><strong>{counts.total}</strong><div className="page-sub">Agendadas</div></div><div className="card" style={{ padding: 10 }}><strong>{counts.confirmado}</strong><div className="page-sub">Confirmadas</div></div><div className="card" style={{ padding: 10 }}><strong>{counts.realizado}</strong><div className="page-sub">Realizadas</div></div><div className="card" style={{ padding: 10 }}><strong>{counts.pendente}</strong><div className="page-sub">Pendentes</div></div><div className="card" style={{padding:10}}><strong>{visibleIcloud.length}</strong><div className="page-sub">Compromissos iCloud</div></div></div>
+    <div className="page-header"><div><h1 className="page-title">Agenda</h1><p className="page-sub">{view === 'day' ? format(noon(anchor), "d 'de' MMMM", { locale: ptBR }) : view === 'week' ? `${format(noon(startOfClinicWeek(anchor)), 'd MMM', { locale: ptBR })} – ${format(noon(addIsoDays(startOfClinicWeek(anchor), 6)), 'd MMM', { locale: ptBR })}` : format(noon(startOfClinicMonth(anchor)), 'MMMM yyyy', { locale: ptBR })}</p></div><button className="btn btn--primary btn--md" onClick={() => openCreate()}><Plus size={16} /> Novo agendamento</button></div>
+    <div className="card" style={{ padding: 10, marginBottom: 10, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}><button className="icon-btn" onClick={() => move(-1)} aria-label="Período anterior"><ChevronLeft size={18} /></button><button className="btn btn--secondary btn--sm" onClick={() => setAnchor(clinicDateIso())}>Hoje</button><button className="icon-btn" onClick={() => move(1)} aria-label="Próximo período"><ChevronRight size={18} /></button><div style={{ flex: 1 }} />{(['day', 'week', 'month'] as View[]).map(option => <button key={option} className={`btn btn--sm ${view === option ? 'btn--primary' : 'btn--ghost'}`} onClick={() => setView(option)}>{option === 'day' ? 'Dia' : option === 'week' ? 'Semana' : 'Mês'}</button>)}</div>
     {!icloudConnected && !google.loading && (!google.connected || google.needsReauth) && <div className="card" style={{ padding: 10, marginBottom: 10, display: 'flex', gap: 8, alignItems: 'center' }}><Calendar size={16} /><span style={{ flex: 1, fontSize: 12 }}>{google.needsReauth ? 'Google Calendar precisa ser reconectado. A Agenda local continua funcionando.' : 'Google Calendar desconectado. A Agenda local continua funcionando.'}</span><button className="btn btn--ghost btn--sm" onClick={() => void google.connect().catch(error => toast.error(error instanceof Error ? error.message : 'Falha ao conectar.'))}>{google.needsReauth ? 'Reconectar' : 'Conectar'}</button></div>}
     <div className="card" style={{ padding: 10, marginBottom: 10 }}><div style={{ position: 'relative', marginBottom: 8 }}><Search size={16} style={{ position: 'absolute', left: 11, top: 12 }} /><input className="field-input" style={{ paddingLeft: 34 }} value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar paciente ou telefone" /></div><div style={{ display: 'flex', gap: 5, overflowX: 'auto' }}>{(['all','pendente','confirmado','realizado','cancelado','nao_compareceu'] as Filter[]).map(status => <button key={status} className={`btn btn--sm ${filter === status ? 'btn--primary' : 'btn--ghost'}`} onClick={() => setFilter(status)}>{status === 'all' ? 'Todos' : AGENDA_STATUS_LABEL[status]}</button>)}</div></div>
-    <IcloudConnectionPanel onConnectionChange={setIcloudConnected} onImported={onIcloudImported} />
+    <details className="agenda-settings"><summary>Calendários e sincronização</summary><IcloudConnectionPanel onConnectionChange={setIcloudConnected} onImported={onIcloudImported} /></details>
     {icloud.error && <p role="alert" className="page-sub">Nao foi possivel carregar os eventos do iCloud: {icloud.error}</p>}
     <IcloudEventsPanel events={icloud.events} activeId={activeIcloudId}
       onActiveChange={setActiveIcloudId}
@@ -176,37 +173,7 @@ export function AgendaV2Page() {
         ? <DayTimeline rows={grouped.get(anchor)??[]} imported={icloudGrouped.get(anchor)??[]}
             onOpen={setDetail} onOpenIcloud={item=>setActiveIcloudId(item.id)}
             onCreate={time=>openCreate(anchor,time)}/>
-        : <div style={{display:'grid',
-            gridTemplateColumns:view==='week' && !mobile
-              ? 'repeat(7,minmax(135px,1fr))':'repeat(auto-fit,minmax(150px,1fr))',
-            gap:7,overflowX:'auto'}}>
-            {days.map(day=>{
-              const items=grouped.get(day)??[];
-              const appleItems=icloudGrouped.get(day)??[];
-              const combined=[
-                ...items.map(item=>({kind:'hub' as const,time:item.scheduled_at,item})),
-                ...appleItems.map(item=>({kind:'icloud' as const,time:item.starts_at,item})),
-              ].sort((a,b)=>a.time.localeCompare(b.time));
-              if(view==='month' && mobile && combined.length===0)return null;
-              const shown=view==='month'?combined.slice(0,3):combined;
-              return <div className="card" key={day}
-                style={{padding:8,minHeight:view==='week'?180:90}}>
-                <button type="button" onClick={()=>{setAnchor(day);setView('day');}}
-                  style={{border:0,background:'transparent',cursor:'pointer',fontWeight:700}}>
-                  {format(noon(day),view==='week'?'EEE d':'d',{locale:ptBR})}
-                </button>
-                <div style={{display:'grid',gap:5,marginTop:7}}>
-                  {shown.map(entry=>entry.kind==='hub'
-                    ? <Event key={'hub-'+entry.item.id} appointment={entry.item}
-                        onOpen={()=>setDetail(entry.item)}/>
-                    : <IcloudChip key={'icloud-'+entry.item.id} event={entry.item}
-                        onOpen={()=>setActiveIcloudId(entry.item.id)}/>)}
-                </div>
-                {view==='month' && combined.length>3 &&
-                  <div className="page-sub">+{combined.length-3}</div>}
-              </div>;
-            })}
-          </div>}
+        : <CalendarGrid view={view} days={days} anchor={anchor} appointments={grouped} imported={icloudGrouped} onDay={day=>{setAnchor(day);setView('day')}} onSelect={setAnchor} onCreate={openCreate} onOpen={setDetail} onOpenIcloud={item=>setActiveIcloudId(item.id)}/>}
     {form && <AgendaFormDrawer initialDate={form.date} initialTime={form.time} initialPatientId={form.initialPatientId} initialPatient={form.initialPatient} initialServiceId={form.initialServiceId} appointment={form.appointment} findConflict={agenda.findConflict} onCreate={agenda.create} onUpdate={agenda.update} onClose={() => setForm(null)} />}
     {detail && <AppointmentDetailDrawer appointment={detail} isReturn={detail.source === 'return' || returnIds.has(detail.id)} googleConnected={google.connected && !icloudConnected} needsReauth={google.needsReauth && !icloudConnected} icloudConnected={icloudConnected} onEdit={() => { const item = detail; setDetail(null); setForm({ date: clinicDateIso(item.scheduled_at), time: clinicTime(item.scheduled_at), appointment: item }); }} onConfirm={() => agenda.confirm(detail.id)} onCancel={reason => agenda.cancel(detail.id, reason)} onNoShow={() => agenda.markNoShow(detail.id)} onRetryGoogle={() => agenda.retryGoogle(detail.id)} onClose={() => { setDetail(null); void agenda.refresh(); }} />}
     <button className="fab" onClick={() => openCreate()} aria-label="Nova consulta"><Plus size={26} /></button>

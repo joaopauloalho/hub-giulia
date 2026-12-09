@@ -1,0 +1,56 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Cake, MessageCircle, CalendarClock, RefreshCw, Layers, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
+import { listContactCalendar, setContactMarked, type ContactCalendarEvent } from '../../lib/contactCalendar';
+import { addIsoDays, startOfClinicWeek, clinicDateIso } from '../../lib/agendaTime';
+import { buildSafeWhatsAppUrl } from '../../lib/whatsapp';
+import { useHoje } from '../../hooks/useHoje';
+import { useRetornos } from '../../hooks/useRetornos';
+import { useToast } from '../../hooks/useToast';
+import { supabase } from '../../lib/supabase';
+import './routine.css';
+type Task = { id: string; date: string; name: string; detail: string; href: string; done: boolean; contact?: ContactCalendarEvent; returnId?: string; phone?: string | null; followupId?: string };
+const fmt = (d: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('pt-BR',{...options,timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
+const sections = [{key:'birthday',title:'Aniversariantes',icon:Cake},{key:'crm',title:'Pendências do CRM',icon:MessageCircle},{key:'clinical',title:'Retornos clínicos',icon:CalendarClock},{key:'recall',title:'Reconvocação de pacientes',icon:RefreshCw},{key:'protocols',title:'Protocolos para agendar',icon:Layers}] as const;
+type Section = typeof sections[number]['key'];
+export function RoutinePage(){
+ const today=clinicDateIso(); const currentWeek=startOfClinicWeek(today);
+ const [week,setWeek]=useState(currentWeek),[selected,setSelected]=useState<string|null>(today),[expanded,setExpanded]=useState<Section|null>(null);
+ const [contacts,setContacts]=useState<ContactCalendarEvent[]>([]),[crm,setCrm]=useState<Task[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(false),[revision,setRevision]=useState(0),[busy,setBusy]=useState<string|null>(null);
+ const {toast}=useToast(), hoje=useHoje(), returns=useRetornos();
+ const end=addIsoDays(week,6), days=Array.from({length:7},(_,i)=>addIsoDays(week,i));
+ const from=selected??week,to=selected??end;
+ useEffect(()=>{let active=true;setLoading(true);setError(false);setContacts([]);setCrm([]);
+ void (async()=>{try {
+ const [events,followups,deals,proposals]=await Promise.all([
+ listContactCalendar(week,end),
+ supabase.from('crm_followups').select('id,deal_id,due_on,status,note').gte('due_on',week).lte('due_on',end).in('status',['open','completed']),
+ supabase.from('crm_pipeline_v').select('deal_id,contact_name,patient_name,stage,proposal_id,proposal_status,proposal_title'),
+ supabase.from('treatment_proposal_versions').select('id,proposal_id,version_number,status,valid_until').gte('valid_until',week).lte('valid_until',end).eq('status','issued')
+ ]);
+ if(followups.error||deals.error||proposals.error)throw new Error('CRM indisponível');
+ const byDeal=new Map((deals.data??[]).map(d=>[d.deal_id,d]));
+ const proposalIds=[...new Set((proposals.data??[]).map(p=>p.proposal_id))];
+ const versions=proposalIds.length?await supabase.from('treatment_proposal_versions').select('id,proposal_id,version_number').in('proposal_id',proposalIds).order('version_number',{ascending:false}):{data:[],error:null};
+ if(versions.error)throw versions.error;
+ const latest=new Map<string,string>();for(const v of versions.data??[])if(!latest.has(v.proposal_id))latest.set(v.proposal_id,v.id);
+ const tasks:Task[]=[];
+ for(const f of followups.data??[]){const d=byDeal.get(f.deal_id);if(!d||(['won','lost'].includes(d.stage)&&f.status==='open'))continue;tasks.push({id:'followup:'+f.id,date:f.due_on,name:d.patient_name??d.contact_name??'Contato',detail:f.note||'Próximo contato',href:'/crm',done:f.status==='completed',followupId:f.id});}
+ for(const p of proposals.data??[]){const d=(deals.data??[]).find(d=>d.proposal_id===p.proposal_id);if(!d||d.proposal_status!=='issued'||latest.get(p.proposal_id)!==p.id||!p.valid_until)continue;tasks.push({id:'proposal:'+p.id,date:p.valid_until,name:d.patient_name??d.contact_name??'Contato',detail:'Validade da proposta · '+(d.proposal_title??'Proposta'),href:'/crm/deals/'+d.deal_id+'/proposals/'+p.proposal_id,done:false});}
+ if(active){setContacts(events);setCrm(tasks);}
+ }catch{if(active)setError(true);}finally{if(active)setLoading(false);}})();return()=>{active=false};},[week,end,revision]);
+ const inPeriod=(date:string)=>date>=from&&date<=to;
+ const contactTasks=(kind:'birthday'|'procedure'):Task[]=>contacts.filter(c=>c.kind===kind&&inPeriod(c.event_date)).map(c=>({id:c.item_key,date:c.event_date,name:c.patient_name,detail:kind==='birthday'?'Aniversário':c.service_name??'Nova aplicação',href:'/pacientes/'+c.patient_id,done:!!c.contacted_at,contact:c,phone:c.phone}));
+ const clinical:Task[]=returns.retornos.filter(r=>r.returnType==='clinical_return'&&inPeriod(r.windowStartIso)&&!r.dismissedAt).map(r=>({id:r.id,date:r.windowStartIso,name:r.patientName,detail:r.serviceName+' · até '+fmt(r.windowEndIso,{day:'2-digit',month:'2-digit'}),href:'/retornos?patient_id='+r.patientId,done:!!(r.completedAt||r.contactedAt||r.operationalStatus==='scheduled'),returnId:r.id}));
+ const groups:Record<Section,Task[]>={birthday:contactTasks('birthday'),crm:crm.filter(t=>inPeriod(t.date)),clinical,recall:contactTasks('procedure'),protocols:[]};
+ const reset=(w:string,s:string|null)=>{setWeek(w);setSelected(s);setExpanded(null)};
+ async function mark(t:Task){if(busy||t.done&&!t.contact)return;setBusy(t.id);try{if(t.contact){const at=await setContactMarked(t.contact,!t.done);setContacts(old=>old.map(c=>c.item_key===t.id?{...c,contacted_at:at}:c));}else if(t.followupId){const {error}=await supabase.from('crm_followups').update({status:'completed'}).eq('id',t.followupId).eq('status','open').select('id').single();if(error)throw error;setRevision(x=>x+1);}else if(t.returnId){await returns.markContacted(t.returnId,'other');}toast.success('Marcação salva.');}catch{toast.error('Não foi possível salvar.');}finally{setBusy(null);}}
+ function whatsapp(t:Task){const first=t.name.split(' ')[0];const message=t.contact?.kind==='birthday'?'Oi, '+first+'! Feliz aniversário! Desejo muita saúde e alegrias neste novo ciclo!':'Oi, '+first+'! Tudo bem? Queria saber como você está desde o seu procedimento de '+t.detail+'.';const url=buildSafeWhatsAppUrl(t.phone??null,message);if(url)window.open(url,'_blank','noopener,noreferrer');else toast.error('Telefone inválido ou ausente.');}
+ return <div className="page routine-page" data-testid="hoje-page"><header className="page-header"><div><h1 className="page-title">Minha rotina</h1><p className="page-sub">O que precisa da sua atenção</p></div><Link to="/agenda" className="btn btn--ghost btn--sm">Ver agenda</Link></header>
+ <div className="routine-tabs">{[{title:'Hoje',active:selected===today,action:()=>reset(currentWeek,today)},{title:'Essa semana',active:week===currentWeek&&selected!==today,action:()=>reset(currentWeek,null)},{title:'Próxima semana',active:week===addIsoDays(currentWeek,7),action:()=>reset(addIsoDays(currentWeek,7),null)}].map(x=><button key={x.title} type="button" aria-pressed={x.active} className={x.active?'active':''} onClick={x.action}>{x.title}</button>)}</div>
+ <div className="card routine-calendar"><div className="routine-calendar-head"><button className="icon-btn" aria-label="Semana anterior" onClick={()=>reset(addIsoDays(week,-7),null)}><ChevronLeft size={20}/></button><strong>{fmt(week,{day:'numeric',month:'short'})} — {fmt(end,{day:'numeric',month:'short',year:'numeric'})}</strong><button className="icon-btn" aria-label="Avançar semana" onClick={()=>reset(addIsoDays(week,7),null)}><ChevronRight size={20}/></button></div><div className="routine-days">{days.map(d=><button type="button" key={d} aria-pressed={selected===d} aria-label={fmt(d,{dateStyle:'full'})} onClick={()=>{setSelected(d);setExpanded(null)}}><small>{fmt(d,{weekday:'short'})}</small><strong>{d.slice(-2)}</strong>{d===today&&<span>•</span>}</button>)}</div><div className="routine-calendar-head"><button className="btn btn--ghost btn--sm" onClick={()=>setSelected(null)}>Semana inteira</button><label className="routine-date">Ir para data <input type="date" aria-label="Escolher data da rotina" value={selected??week} onChange={e=>{if(e.target.value)reset(startOfClinicWeek(e.target.value),e.target.value)}}/></label></div></div>
+ <p className="page-sub">{selected?fmt(selected,{dateStyle:'full'}):'Semana inteira'} · Sem acúmulo de tarefas de outros dias.</p>
+ {loading&&<p role="status">Carregando contatos e CRM…</p>}{error&&<p role="alert">Não foi possível carregar contatos ou CRM. <button className="btn btn--ghost btn--sm" onClick={()=>setRevision(x=>x+1)}>Tentar novamente</button></p>}
+ {sections.map(s=>{const rows=groups[s.key].sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name));const open=expanded===s.key;const protocol=s.key==='protocols';const failed=(s.key==='clinical'&&returns.error)||(protocol&&hoje.protocols.error)||(['birthday','recall','crm'].includes(s.key)&&error);const pending=protocol?hoje.protocols.rows.length:rows.filter(r=>!r.done).length;return <section key={s.key} className="card routine-section"><button type="button" className="routine-section-head" aria-expanded={open} onClick={()=>setExpanded(open?null:s.key)}><span className="routine-icon"><s.icon size={22}/></span><strong>{s.title}</strong><span className="routine-count">{failed?'—':protocol?pending+' sem data':pending}</span><ChevronDown size={18} style={{transform:open?'rotate(180deg)':undefined}}/></button>{open&&<div className="routine-detail">{failed?<p role="alert">Não foi possível carregar esta lista.</p>:protocol?<><p className="page-sub">Sessões contratadas ainda sem data. Esta lista é geral, não uma pendência diária.</p>{hoje.loading?<p>Carregando…</p>:hoje.protocols.rows.map(r=><div className="routine-task" key={r.id}><div><strong>{r.name}</strong><small>{r.detail}</small></div><Link to={r.href??'/pacientes'} className="btn btn--ghost btn--sm">Abrir ficha</Link></div>)}{!hoje.loading&&!pending&&<p className="page-sub">Nenhuma sessão para agendar.</p>}</>:<>{!rows.length&&<p className="page-sub">Nenhuma tarefa neste período.</p>}{rows.map(t=><div className="routine-task" key={t.id}>{(t.contact||t.followupId||t.returnId)&&<input aria-label={'Marcar contato de '+t.name} type="checkbox" checked={t.done} disabled={busy!==null||(!t.contact&&t.done)} onChange={()=>void mark(t)}/>}<div><Link to={t.href}><strong>{t.name}</strong></Link><small>{fmt(t.date,{day:'2-digit',month:'2-digit'})} · {t.detail}{t.done?' · Resolvido/contatado':''}</small></div>{t.contact&&<button className="btn btn--ghost btn--sm" disabled={!t.phone} onClick={()=>whatsapp(t)}>WhatsApp</button>}{!t.contact&&<Link to={t.href} className="btn btn--ghost btn--sm">Abrir</Link>}</div>)}</>}{s.key==='clinical'&&<Link to="/retornos">Ver todos os retornos e histórico</Link>}{s.key==='crm'&&<Link to="/crm">Ver CRM completo</Link>}{s.key==='recall'&&<Link to="/retornos?view=recorrencias">Ver novas aplicações</Link>}</div>}</section>})}
+ <details className="routine-other"><summary>Outras rotinas administrativas</summary><Link to="/hoje?lista=lancar">Visitas para lançar</Link> · <Link to="/hoje?lista=cobrar">Pagamentos em aberto</Link> · <Link to="/dashboard">Desempenho</Link></details></div>;
+}
