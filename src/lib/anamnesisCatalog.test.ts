@@ -24,8 +24,8 @@ describe('Resumo clínico atual', () => {
   it('shows optional free-text children notes only when applicable', () => {
     const snapshot = { surgical_history: { tem_filhos: true, quantidade_filhos: '3', filhos_detalhes: JSON.stringify('2 meninas e 1 menino') } };
     expect(displaySummaryValue(snapshot, 'womens_health', byKey('filhos_detalhes'))).toBe('2 meninas e 1 menino');
-    expect(visibleSummarySections(snapshot).flatMap(section => section.fields).map(field => field.key)).toContain('filhos_detalhes');
-    expect(visibleSummarySections({ surgical_history: { ...snapshot.surgical_history, tem_filhos: false } }).flatMap(section => section.fields).map(field => field.key)).not.toContain('filhos_detalhes');
+    expect(visibleSummarySections(snapshot).flatMap(section => section.fields ?? []).map(field => field.key)).toContain('filhos_detalhes');
+    expect(visibleSummarySections({ surgical_history: { ...snapshot.surgical_history, tem_filhos: false } }).flatMap(section => section.fields ?? []).map(field => field.key)).not.toContain('filhos_detalhes');
   });
   it('shows filled children and pregnancy details', () => {
     const snapshot = { surgical_history: { tem_filhos: true, quantidade_filhos: '1', filhos_detalhes: '[{"nome":"Teste","sexo":"Feminino"}]', gestante: 'sim', quantas_gestacoes: '1' } };
