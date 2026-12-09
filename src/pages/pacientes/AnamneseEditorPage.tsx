@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { useAnamneseDraftV2 } from '../../hooks/useAnamneseDraftV2';
 import { validateAnamnesisForCompletion, type AnamnesisSaveStatus, type ClinicalAnswerMap } from '../../lib/anamnesisV2';
 import { MedicationAutocomplete } from '../../components/clinical/MedicationAutocomplete';
-import { MAX_ANAMNESIS_CHILDREN, parseAnamnesisChildren, resizeAnamnesisChildren, updateAnamnesisChild } from '../../lib/anamnesisChildren';
+import { MAX_ANAMNESIS_CHILDREN, readAnamnesisChildrenNote, serializeAnamnesisChildrenNote } from '../../lib/anamnesisChildren';
 import { CONDITIONS, ALLERGIES, INTOLERANCES, HISTORY, HISTORY_SIMPLE, FOOD, ROUTINE, PROCEDURES } from '../../lib/anamnesisCatalog';
 import './anamnese.css';
 import './anamnese391.css';
@@ -226,21 +226,6 @@ export function AnamneseEditorPage() {
   const setMap = (area: 'conditions' | 'surgicalHistory' | 'habits' | 'aesthetics', key: string, value: boolean | string | undefined) => {
     setDraft(previous => ({ ...previous, [area]: { ...(previous[area] as ClinicalAnswerMap), [key]: value } }));
   };
-  const updateChild = (index: number, field: 'nome' | 'sexo', value: string) => {
-    setDraft(previous => ({
-      ...previous,
-      surgicalHistory: {
-        ...previous.surgicalHistory,
-        filhos_detalhes: updateAnamnesisChild(
-          previous.surgicalHistory.filhos_detalhes,
-          Number(previous.surgicalHistory.quantidade_filhos ?? 0),
-          index,
-          field,
-          value,
-        ),
-      },
-    }));
-  };
   const statusText = saveStatusLabel(saveStatus, current?.last_saved_at);
   const statusClass = ['offline', 'error', 'session-expired', 'conflict'].includes(saveStatus) ? 'anamnesis-save-status is-alert' : 'anamnesis-save-status';
   const focusIssue = (fieldId: string) => {
@@ -368,7 +353,7 @@ export function AnamneseEditorPage() {
               }))}
             />
             {draft.surgicalHistory.tem_filhos === true && (
-              <>
+              <div className="form-grid">
                 <div className="field">
                   <label className="field-label" htmlFor="detail-surgicalHistory-quantidade_filhos">Quantos filhos?</label>
                   <input
@@ -384,42 +369,22 @@ export function AnamneseEditorPage() {
                     onChange={event => {
                       const raw = event.target.value.replace(/\D/g, '').slice(0, 2);
                       const count = raw ? Math.min(MAX_ANAMNESIS_CHILDREN, Number(raw)) : 0;
-                      setDraft(previous => ({
-                        ...previous,
-                        surgicalHistory: {
-                          ...previous.surgicalHistory,
-                          quantidade_filhos: raw ? String(count) : '',
-                          filhos_detalhes: resizeAnamnesisChildren(previous.surgicalHistory.filhos_detalhes, count),
-                        },
-                      }));
+                      setMap('surgicalHistory', 'quantidade_filhos', raw ? String(count) : '');
                     }}
-                    placeholder="Ex.: 2"
+                    placeholder="Ex.: 3"
                   />
                 </div>
-                {Array.from({ length: Math.min(MAX_ANAMNESIS_CHILDREN, Number(draft.surgicalHistory.quantidade_filhos ?? 0) || 0) }, (_, index) => {
-                  const child = parseAnamnesisChildren(draft.surgicalHistory.filhos_detalhes)[index] ?? { nome: '', sexo: '' };
-                  return (
-                    <div className="anamnesis-child-card" key={index}>
-                      <strong>Filho(a) {index + 1}</strong>
-                      <div className="form-grid">
-                        <div className="field">
-                          <label className="field-label" htmlFor={`child-${index}-name`}>Nome (opcional)</label>
-                          <input id={`child-${index}-name`} className="field-input" value={child.nome} placeholder="Nome" maxLength={120} onChange={event => updateChild(index, 'nome', event.target.value)} />
-                        </div>
-                        <div className="field">
-                          <label className="field-label" htmlFor={`child-${index}-sex`}>Sexo (opcional)</label>
-                          <select id={`child-${index}-sex`} className="field-input" value={child.sexo} onChange={event => updateChild(index, 'sexo', event.target.value)}>
-                            <option value="">Não informado</option>
-                            <option value="Feminino">Feminino</option>
-                            <option value="Masculino">Masculino</option>
-                            <option value="Outro">Outro</option>
-                          </select>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </>
+                <div className="field">
+                  <label className="field-label" htmlFor="detail-surgicalHistory-filhos_detalhes">Complemento (opcional)</label>
+                  <CompactObservation
+                    id="detail-surgicalHistory-filhos_detalhes"
+                    label="Informações dos filhos"
+                    value={readAnamnesisChildrenNote(draft.surgicalHistory.filhos_detalhes)}
+                    onChange={value => setMap('surgicalHistory', 'filhos_detalhes', serializeAnamnesisChildrenNote(value))}
+                    placeholder="Ex.: 2 meninas e 1 menino"
+                  />
+                </div>
+              </div>
             )}
             <BinaryField
               id="q-surgicalHistory-gestante"
