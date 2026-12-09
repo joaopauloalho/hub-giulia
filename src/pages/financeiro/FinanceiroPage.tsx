@@ -21,6 +21,7 @@ import { useFinanceiro } from '../../hooks/useFinanceiro';
 import { useServicos } from '../../hooks/useServicos';
 import { useToast } from '../../hooks/useToast';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { PatientCreditsPanel } from './PatientCreditsPanel';
 import { FinanceiroReportPDF } from '../../components/FinanceiroReportPDF';
 import {
   getProcedureFinancials,
@@ -47,13 +48,13 @@ function currency(value: number) {
 function SummaryCards({ summary }: { summary: FinanceiroSummary }) {
   const cards = [
     { label: 'Vendas', value: summary.vendas, icon: ReceiptText, color: 'var(--primary)', bg: 'var(--bg-2)', border: 'var(--border)' },
-    { label: 'Pago', value: summary.pago, icon: CheckCircle, color: 'var(--green)', bg: '#f0fdf4', border: '#bbf7d0' },
+    { label: 'Recebido no caixa', value: summary.pago, icon: CheckCircle, color: 'var(--green)', bg: '#f0fdf4', border: '#bbf7d0' },
     { label: 'Permutas', value: summary.permuta, icon: ArrowLeftRight, color: 'var(--primary)', bg: '#fff7fb', border: '#f5b8d1' },
     { label: 'Taxas pagas', value: summary.taxas, icon: TrendingDown, color: 'var(--red)', bg: '#fef2f2', border: '#fecaca' },
-    { label: 'Líquido pago', value: summary.liquido, icon: Wallet, color: 'var(--primary)', bg: 'var(--bg-2)', border: 'var(--border)' },
+    { label: 'Caixa líquido', value: summary.liquido, icon: Wallet, color: 'var(--primary)', bg: 'var(--bg-2)', border: 'var(--border)' },
     { label: 'Pendente', value: summary.pendente, icon: Clock, color: 'var(--amber)', bg: '#fffbf0', border: '#fde68a' },
     { label: 'Custos', value: summary.custos, icon: TrendingDown, color: 'var(--red)', bg: 'var(--bg-2)', border: 'var(--border)' },
-    { label: 'Líquido pago após custos', value: summary.lucro, icon: TrendingUp, color: summary.lucro >= 0 ? 'var(--green)' : 'var(--red)', bg: summary.lucro >= 0 ? '#f0fdf4' : '#fef2f2', border: summary.lucro >= 0 ? '#bbf7d0' : '#fecaca' },
+    { label: 'Caixa após custos', value: summary.lucro, icon: TrendingUp, color: summary.lucro >= 0 ? 'var(--green)' : 'var(--red)', bg: summary.lucro >= 0 ? '#f0fdf4' : '#fef2f2', border: summary.lucro >= 0 ? '#bbf7d0' : '#fecaca' },
   ];
 
   return (
@@ -223,12 +224,12 @@ function ProcedureRow({ proc, services, onRemove }: { proc: Procedure; services:
 
 export function FinanceiroPage() {
   const [month, setMonth] = useState(new Date());
-  const { procedures, pixPendentes, pagamentosPendentes, loading, error, markPixPago, markPagamentoPago } = useFinanceiro(month);
+  const { procedures, pixPendentes, pagamentosPendentes, loading, error, markPixPago, markPagamentoPago,cashSummary,refreshCash } = useFinanceiro(month);
   const { servicos, loading: loadingServices } = useServicos();
   const { toast } = useToast();
   const navigate = useNavigate();
   const monthLabel = format(month, 'MMMM yyyy', { locale: ptBR });
-  const summary = useMemo(() => summarizeFinance(procedures), [procedures]);
+  const summary = useMemo(()=>{const serviceSummary=summarizeFinance(procedures);return {...serviceSummary,...cashSummary,lucro:cashSummary.liquido-serviceSummary.custos};},[procedures,cashSummary]);
 
   const exportPdf = async () => {
     try {
@@ -253,7 +254,7 @@ export function FinanceiroPage() {
     <div className="page">
       <div className="page-header">
         <div><h1 className="page-title">Financeiro</h1></div>
-        <button className="btn btn--secondary btn--sm" onClick={exportPdf} disabled={loading || procedures.length === 0}>
+        <button className="btn btn--secondary btn--sm" onClick={exportPdf} disabled={loading || Boolean(error)}>
           <Download size={16} /> Exportar PDF
         </button>
       </div>
@@ -281,6 +282,7 @@ export function FinanceiroPage() {
         ) : (
           <>
             <SummaryCards summary={summary} />
+            <PatientCreditsPanel month={month} onCashChanged={()=>void refreshCash()} />
             <PixPendentes items={pixPendentes} onPagar={markPixPago} />
             <PagamentosPendentes items={pagamentosPendentes} onPagar={markPagamentoPago} />
 

@@ -169,7 +169,7 @@ export function EditAttendancePage() {
           nameSnapshot: material.material_name_snapshot,
           unitSnapshot: material.unit_label_snapshot,
         })));
-        setPayments(row.procedure_payments.map(payment => ({
+        setPayments(row.procedure_payments.filter(payment=>payment.method!=='patient_credit').map(payment => ({
           key: payment.id,
           method: payment.method as SimplePaymentMethod,
           baseValue: Number(payment.absorve_taxa ? payment.amount : payment.net_amount),
@@ -193,7 +193,9 @@ export function EditAttendancePage() {
   const selectedMaterialById = useMemo(() => new Map(selectedMaterials.map(item => [item.materialId, item])), [selectedMaterials]);
   const coverageTotal = items.reduce((sum, item) => sum + item.coverageValue, 0);
   const grossTotal = items.reduce((sum, item) => sum + item.finalPrice, 0);
-  const amountDue = procedure?.attendance_type === 'return' ? 0 : Math.max(0, +(grossTotal - coverageTotal).toFixed(2));
+  const walletPaid=procedure?.procedure_payments.filter(payment=>payment.method==='patient_credit').reduce((sum,payment)=>sum+Number(payment.amount),0)??0;
+  const totalDue = procedure?.attendance_type === 'return' ? 0 : Math.max(0, +(grossTotal - coverageTotal).toFixed(2));
+  const amountDue=Math.max(0,+(totalDue-walletPaid).toFixed(2));
   const allocated = payments.reduce((sum, payment) => sum + Number(payment.baseValue || 0), 0);
   const remaining = +(amountDue - allocated).toFixed(2);
   const itemsCost = items.reduce((sum, item) => sum + item.cost * item.qty, 0);
@@ -206,7 +208,7 @@ export function EditAttendancePage() {
   const estimatedCost = itemsCost + materialCost + clinicalCost;
   const availableServices = servicos.filter(service => service.active && !selectedServiceIds.has(service.id) && service.name.toLowerCase().includes(serviceSearch.trim().toLowerCase()));
   const visibleMaterials = materials.filter(material => (material.active || selectedMaterialById.has(material.id)) && material.name.toLowerCase().includes(materialSearch.trim().toLowerCase()));
-  const financialChanged = Boolean(procedure && Math.abs(amountDue - Number(procedure.total_value || 0)) > .01);
+  const financialChanged = Boolean(procedure && Math.abs(totalDue - Number(procedure.total_value || 0)) > .01);
 
   useEffect(() => {
     if (!procedure || procedure.attendance_type === 'return') return;
@@ -253,6 +255,7 @@ export function EditAttendancePage() {
 
   const save = async () => {
     if (!procedure || !items.length || saving) return;
+    if(totalDue+.009<walletPaid){toast.error('O valor não pode ser inferior ao crédito utilizado.');return;}
     if (Math.abs(remaining) > .02) { toast.error(`A distribuição financeira precisa fechar em ${money(amountDue)}.`); return; }
     if (selectedMaterials.some(selected => {
       const material = materials.find(row => row.id === selected.materialId);
@@ -263,7 +266,7 @@ export function EditAttendancePage() {
     if (financialChanged) {
       const ok = await confirm({
         title: 'Alterar valor financeiro do atendimento?',
-        message: `O valor do atendimento passará de ${money(procedure.total_value)} para ${money(amountDue)}. Os recebimentos abaixo serão atualizados no mesmo registro.`,
+        message: `O valor do atendimento passará de ${money(procedure.total_value)} para ${money(totalDue)}. Os recebimentos abaixo serão atualizados no mesmo registro.`,
         confirmLabel: 'Salvar alteração',
         tone: 'danger',
       });
@@ -422,7 +425,7 @@ export function EditAttendancePage() {
       </section>
 
       {procedure.attendance_type !== 'return' && <section className="card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><CreditCard size={18} style={{ color: 'var(--primary)' }}/><h2 style={{ fontSize: '1rem' }}>Financeiro do mesmo atendimento</h2></div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><CreditCard size={18} style={{ color: 'var(--primary)' }}/><h2 style={{ fontSize: '1rem' }}>Financeiro do mesmo atendimento</h2></div>{walletPaid>.009&&<div style={{padding:10,background:'var(--bg-2)',borderRadius:9}}>Crédito utilizado: <strong>{money(walletPaid)}</strong> · mantido nesta edição.</div>}
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, margin: '8px 0 12px', padding: 10, borderRadius: 9, background: 'var(--bg-2)' }}><span>Valor após as correções</span><strong>{money(amountDue)}</strong></div>
         {amountDue > .009 && <><div style={{ display: 'grid', gap: 9 }}>{payments.map(entry => { const amounts = paymentAmounts(entry); return <div key={entry.key} style={{ padding: 11, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-2)' }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}><strong>Forma de pagamento</strong>{payments.length > 1 && <button type="button" className="icon-btn" onClick={() => setPayments(current => current.filter(row => row.key !== entry.key))}><Trash2 size={15}/></button>}</div><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 9 }}><div><label className="field-label">Forma</label><select className="field-input" value={entry.method} onChange={event => setPayments(current => current.map(row => row.key === entry.key ? changePaymentPricing(row, { method: event.target.value as SimplePaymentMethod, installments: 1 }) : row))}>{Object.entries(METHOD_LABELS).map(([method,label]) => <option value={method} key={method}>{label}</option>)}</select></div><div><label className="field-label">Valor alocado</label><input className="field-input" type="number" inputMode="decimal" min="0" step="0.01" value={entry.baseValue} onChange={event => setPayments(current => current.map(row => row.key === entry.key ? { ...row, baseValue: Math.max(0, Number(event.target.value) || 0) } : row))}/></div>{(entry.method === 'cartao_credito' || entry.method === 'cartao_debito') && <div><label className="field-label">Bandeira</label><select className="field-input" value={entry.cardBrand} onChange={event => setPayments(current => current.map(row => row.key === entry.key ? changePaymentPricing(row, { cardBrand: event.target.value as CardBrand }) : row))}><option value="master_visa">Master / Visa</option><option value="elo">Elo</option></select></div>}{entry.method === 'cartao_credito' && <div><label className="field-label">Parcelas</label><select className="field-input" value={entry.installments} onChange={event => setPayments(current => current.map(row => row.key === entry.key ? changePaymentPricing(row, { installments: Number(event.target.value) }) : row))}>{Array.from({ length: 18 }, (_, index) => index + 1).map(value => <option value={value} key={value}>{value}x</option>)}</select></div>}<div><label className="field-label">Situação</label><select className="field-input" value={entry.received ? 'paid' : 'pending'} onChange={event => setPayments(current => current.map(row => row.key === entry.key ? { ...row, received: event.target.value === 'paid' } : row))}><option value="paid">Recebido</option><option value="pending">A receber</option></select></div><div><label className="field-label">Data</label><input className="field-input" type="date" value={entry.date} onChange={event => setPayments(current => current.map(row => row.key === entry.key ? { ...row, date: event.target.value } : row))}/></div></div>{entry.feePct > 0 && <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><button type="button" className={`btn btn--sm ${entry.absorveTaxa ? 'btn--primary' : 'btn--ghost'}`} onClick={() => setPayments(current => current.map(row => row.key === entry.key ? { ...row, absorveTaxa: true } : row))}>Clínica absorve</button><button type="button" className={`btn btn--sm ${!entry.absorveTaxa ? 'btn--primary' : 'btn--ghost'}`} onClick={() => setPayments(current => current.map(row => row.key === entry.key ? { ...row, absorveTaxa: false } : row))}>Repassar taxa</button><span className="page-sub">taxa {entry.feePct.toFixed(2)}% · paciente {money(amounts.amount)} · líquido {money(amounts.netAmount)}</span></div>}</div>; })}</div><button type="button" className="btn btn--secondary btn--sm" style={{ marginTop: 9 }} onClick={() => setPayments(current => [...current, { key: crypto.randomUUID(), method: 'pix', baseValue: Math.max(0, remaining), cardBrand: 'master_visa', installments: 1, absorveTaxa: true, feePct: 0, received: true, date: TODAY, originalPaidAt: null }])}><Plus size={14}/> Outra forma</button><div style={{ marginTop: 9, textAlign: 'center', padding: 9, borderRadius: 9, background: Math.abs(remaining) <= .02 ? '#f0fdf4' : '#fffbeb', color: Math.abs(remaining) <= .02 ? '#166534' : '#b45309', fontWeight: 700 }}>{Math.abs(remaining) <= .02 ? '✓ Financeiro confere' : remaining > 0 ? `Falta alocar ${money(remaining)}` : `Excede ${money(Math.abs(remaining))}`}</div></>}
       </section>}

@@ -17,6 +17,7 @@ export type AttendanceDraftPayload = {
   clinicalMinutes?: number;
   paymentTiming?: 'today' | 'past' | 'later';
   payments?: unknown[];
+  walletCreditAmount?: number;
 };
 
 type AttendanceDraftRow = {

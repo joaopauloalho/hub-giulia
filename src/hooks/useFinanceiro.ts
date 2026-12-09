@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Procedure, PixInstallment, ProcedurePayment } from '../types';
-import { startOfMonth, endOfMonth, format } from 'date-fns';
+import { startOfMonth, endOfMonth, addMonths, format } from 'date-fns';
 import { summarizeFinance } from '../lib/financeIntegrity';
 import { POSTGREST_SELECT } from '../lib/postgrestRelationshipHints';
 
@@ -18,6 +18,7 @@ export function useFinanceiro(month: Date) {
   const [pixPendentes, setPixPendentes] = useState<PixInstallment[]>([]);
   const [pagamentosPendentes, setPagamentosPendentes] = useState<ProcedurePayment[]>([]);
   const [summary, setSummary] = useState<FinanceiroSummary>({ receitaTotal: 0, recebido: 0, pendente: 0, custos: 0, lucro: 0 });
+  const [cashSummary,setCashSummary]=useState({pago:0,taxas:0,liquido:0});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,6 +34,7 @@ export function useFinanceiro(month: Date) {
         { data: procs, error: procsError },
         { data: pix, error: pixError },
         { data: pendPayments, error: pendErr },
+        {data:cashData,error:cashErr},
       ] = await Promise.all([
         supabase
           .from('procedures')
@@ -51,11 +53,16 @@ export function useFinanceiro(month: Date) {
           .is('paid_at', null)
           .not('scheduled_date', 'is', null)
           .order('scheduled_date', { ascending: true }),
+        supabase.rpc('get_wallet_aware_cash_v1',{p_start:start,p_end_exclusive:format(addMonths(startOfMonth(month),1),'yyyy-MM-dd')}),
       ]);
 
       if (procsError) throw procsError;
       if (pixError) throw pixError;
       if (pendErr) throw pendErr;
+      if(cashErr)throw cashErr;
+      const cash=Array.isArray(cashData)?cashData[0]:cashData;
+      if(!cash)throw new Error('Resumo de caixa indisponível.');
+      setCashSummary({pago:Number(cash.received),taxas:Number(cash.fees),liquido:Number(cash.net)});
 
       const procList = (procs ?? []) as Procedure[];
       const finance = summarizeFinance(procList);
@@ -71,6 +78,7 @@ export function useFinanceiro(month: Date) {
         lucro: finance.lucro,
       });
     } catch (err) {
+      setCashSummary({pago:0,taxas:0,liquido:0});
       setProcedures([]);
       setPixPendentes([]);
       setPagamentosPendentes([]);
@@ -114,5 +122,5 @@ export function useFinanceiro(month: Date) {
     await refresh();
   };
 
-  return { procedures, pixPendentes, pagamentosPendentes, summary, loading, error, refresh, markPixPago, markPagamentoPago, removeProcedure };
+  return { procedures, pixPendentes, pagamentosPendentes, summary, cashSummary, refreshCash:refresh, loading, error, refresh, markPixPago, markPagamentoPago, removeProcedure };
 }

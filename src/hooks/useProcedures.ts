@@ -49,6 +49,7 @@ interface CreateProcedureInput {
   item_costs?: Array<{ service_id: string; cost: number }>;
   clinical_minutes?: number;
   parent_procedure_id?: string | null;
+  wallet_credit_amount?: number;
   barter_value?: number;
   barter_description?: string | null;
 }
@@ -123,7 +124,8 @@ export function useProcedures(patientId?: string) {
         const materialEntries = input.material_entries ?? [];
         const paymentInput = isReturn ? [] : (input.payment_entries ?? []);
         const barterValue = isReturn ? 0 : Math.max(0, Number(input.barter_value ?? 0));
-        if (!isReturn && input.total_value - barterValue > 0.02 && paymentInput.length === 0) throw new Error('ATTENDANCE_PAYMENTS_REQUIRED');
+        const walletCredit = isReturn ? 0 : Math.max(0, Number(input.wallet_credit_amount ?? 0));
+        if (!isReturn && input.total_value - barterValue - walletCredit > 0.02 && paymentInput.length === 0) throw new Error('ATTENDANCE_PAYMENTS_REQUIRED');
 
         const { data: serviceRows, error: servicesError } = await supabase
           .from('services')
@@ -195,6 +197,7 @@ export function useProcedures(patientId?: string) {
           injectable_draft_revision: injectableDraft?.revision ?? null,
           parent_procedure_id: input.parent_procedure_id ?? null,
           notes: input.notes ?? null,
+          wallet_credit_amount: walletCredit,
           barter_value: barterValue,
           barter_description: input.barter_description ?? null,
         });

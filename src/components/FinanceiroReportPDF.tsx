@@ -46,13 +46,13 @@ export function FinanceiroReportPDF({ month, summary, procedures, services }: {
 }) {
   const cards: [string, number][] = [
     ['Vendas', summary.vendas],
-    ['Pago', summary.pago],
+    ['Recebido no caixa', summary.pago],
     ['Permutas', summary.permuta],
     ['Taxas pagas', summary.taxas],
-    ['Liquido pago', summary.liquido],
+    ['Caixa liquido', summary.liquido],
     ['Pendente', summary.pendente],
     ['Custos', summary.custos],
-    ['Liquido pago apos custos', summary.lucro],
+    ['Caixa apos custos', summary.lucro],
   ];
 
   return (
