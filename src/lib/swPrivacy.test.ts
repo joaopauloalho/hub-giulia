@@ -5,7 +5,7 @@ const sw = readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8');
 
 describe('service worker privacy policy', () => {
   it('versiona o cache do 3.6 sem incluir dados clínicos', () => {
-    expect(sw).toContain("const VERSION = '3.6.0'");
+    expect(sw).toContain("const VERSION = '3.6.1'");
     expect(sw).toContain("['script', 'style', 'font']");
     expect(sw).not.toContain("'image'");
     expect(sw).not.toContain('supabase.co');
