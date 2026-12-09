@@ -34,7 +34,7 @@ test('Hoje, indicações, aniversários and retenção are separate simple scree
 
   await browserLogin(page, 'a');
   await expect(page.getByRole('heading', { name: 'Hoje' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Lançar' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Lançar/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Aniversariantes do dia/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Pendências do CRM/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Novas aplicações/ })).toBeVisible();
@@ -50,7 +50,7 @@ test('Hoje, indicações, aniversários and retenção are separate simple scree
   expect(marked.data?.some(item => item.item_key.startsWith('birthday:'))).toBe(true);
   await birthdayRow.getByRole('button', { name: 'Contatei' }).click();
   await expect(birthdayRow.getByRole('button', { name: 'Marcar contato' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Cobrar' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Cobrar/ })).toBeVisible();
   await shot(page, 'hoje-desktop');
   await page.setViewportSize({ width: 390, height: 844 });
   await shot(page, 'hoje-mobile');
@@ -60,6 +60,14 @@ test('Hoje, indicações, aniversários and retenção are separate simple scree
   await expect(nav.getByRole('link', { name: 'Agenda' })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: 'Retenção' })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Indicações' })).toBeVisible();
+
+  // Previously installed iPad PWAs still open /dashboard.
+  await page.goto('/dashboard');
+  await expect(page.getByRole('heading', { name: /Aniversariantes do dia/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Pendências do CRM/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Retornos clínicos/ })).toBeVisible();
+  await expect(page.getByText('Precisa da sua atenção', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Desempenho' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Indicações' }).click();
   await expect(page.getByRole('heading', { name: 'Indicações' })).toBeVisible();

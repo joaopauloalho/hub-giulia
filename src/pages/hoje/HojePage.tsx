@@ -21,7 +21,7 @@ function formatToday(iso: string) {
   return new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, day)));
 }
 
-export function HojePage() {
+export function HojePage({ embedded = false }: { embedded?: boolean } = {}) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const expanded = searchParams.get('lista');
@@ -52,14 +52,14 @@ export function HojePage() {
     if (row.href) navigate(row.href);
   };
 
-  return <div className="page simple-page" data-testid="hoje-page">
-    <header className="simple-head">
+  return <div className={embedded ? "simple-page" : "page simple-page"} data-testid="hoje-page">
+    {!embedded && <header className="simple-head">
       <div>
         <h1 className="page-title">Hoje</h1>
         <p className="page-sub">{formatToday(today)}</p>
       </div>
       <Link className="btn btn--ghost btn--sm" to="/agenda">Agenda</Link>
-    </header>
+    </header>}
     <DailyContacts />
     {loading ? <div className="simple-list"><Skeleton height={72} /><Skeleton height={72} /><Skeleton height={72} /></div> : SECTIONS.map(section => {
       const data = sections[section.key];
@@ -82,6 +82,6 @@ export function HojePage() {
         {section.key === 'clinical' && <p className="page-sub" style={{ marginTop: 8 }}><Link to="/retornos">Ver retornos e histórico</Link></p>}
       </section>;
     })}
-    <p className="page-sub" style={{ marginTop: 28 }}><Link to="/dashboard">Desempenho do mês</Link></p>
+    {!embedded && <p className="page-sub" style={{ marginTop: 28 }}><Link to="/dashboard">Desempenho do mês</Link></p>}
   </div>;
 }

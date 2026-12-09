@@ -90,3 +90,33 @@ export function isArchivedReturn(input: ReturnStateInput, today = clinicTodayIso
   const operation = classifyReturnOperation(input);
   return !['completed', 'dismissed', 'scheduled'].includes(operation) && daysBetweenIso(input.windowEnd, today) > 30;
 }
+
+/** Older automatic suggestions stay in history, never marked clinically complete.
+ * Keep independent services, same-day records and explicitly acted-on returns. */
+export type ReturnSuggestion = {
+  id: string;
+  patientId: string | null;
+  serviceId: string | null;
+  returnType: string;
+  procedureDate: string;
+  contactedAt?: string | null;
+  appointmentId?: string | null;
+  completedAt?: string | null;
+  dismissedAt?: string | null;
+};
+
+export function supersededReturnIds(items: ReturnSuggestion[]): Set<string> {
+  const key = (item: ReturnSuggestion) => item.patientId && item.serviceId
+    ? JSON.stringify([item.patientId, item.serviceId, item.returnType]) : null;
+  const latest = new Map<string, string>();
+  for (const item of items) {
+    const k = key(item);
+    if (!k || !item.procedureDate) continue;
+    if (item.procedureDate > (latest.get(k) ?? '')) latest.set(k, item.procedureDate);
+  }
+  return new Set(items.filter(item => {
+    const k = key(item);
+    return k && item.procedureDate && item.procedureDate < (latest.get(k) ?? '')
+      && !item.contactedAt && !item.appointmentId && !item.completedAt && !item.dismissedAt;
+  }).map(item => item.id));
+}
