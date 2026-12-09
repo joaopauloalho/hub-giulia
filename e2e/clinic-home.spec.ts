@@ -42,6 +42,7 @@ test('Hoje, indicações, aniversários and retenção are separate simple scree
   await expect(checkbox).toBeVisible();
   await checkbox.check();
   await expect(checkbox).toBeChecked();
+  await expect(checkbox).toBeEnabled();
   const marked = await client.from('contact_calendar_marks').select('item_key').eq('patient_id', birthday.data!.id);
   expect(marked.error).toBeNull();
   expect(marked.data?.some(item => item.item_key.startsWith('birthday:'))).toBe(true);
@@ -50,6 +51,7 @@ test('Hoje, indicações, aniversários and retenção are separate simple scree
   await expect(checkbox).toBeChecked();
   await checkbox.uncheck();
   await expect(checkbox).not.toBeChecked();
+  await expect(checkbox).toBeEnabled();
   await page.getByRole('button',{name:'Próxima semana',exact:true}).click();
   await page.getByRole('button',{name:/^Aniversariantes/}).click();
   await expect(checkbox).toHaveCount(0);
