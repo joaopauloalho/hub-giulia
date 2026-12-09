@@ -1,0 +1,48 @@
+import { randomUUID } from 'node:crypto';
+import { expect,test } from '@playwright/test';
+import { signedInClient } from './helpers';
+
+test('wallet card payments preserve nominal patient balance and reconcile actual fees, gross and net',async()=>{
+  const a=await signedInClient('a');
+  const b=await signedInClient('b');
+  const p=await a.from('patients').insert({name:'WALLET CARD E2E '+randomUUID()}).select('id').single();
+  expect(p.error).toBeNull();
+  const patientId=p.data!.id;
+  const {data:config,error:configError}=await a.from('maquininha_configs').select('rates').maybeSingle();
+  expect(configError).toBeNull();
+  const rate=Number(config?.rates ? config.rates.master_visa?.['3']??0 : 5.13);
+  const debitRate=Number(config?.rates ? config.rates.elo?.debito??0 : 1.45);
+  const cash=async()=>{
+    const r=await a.rpc('get_wallet_aware_cash_v1',{p_start:'2025-10-01',p_end_exclusive:'2025-11-01'});
+    expect(r.error).toBeNull();
+    return r.data[0] as {received:number;fees:number;net:number};
+  };
+  const initial=await cash();
+  const args={p_patient_id:patientId,p_kind:'deposit',p_amount:997,p_method:'cartao_credito',p_cash_on:'2025-10-15',p_request_id:randomUUID(),p_card_brand:'master_visa',p_installments:3,p_absorve_taxa:true,p_fee_pct:rate};
+  const first=await a.rpc('record_patient_wallet_cash_v2',args);
+  expect(first.error,first.error?.message).toBeNull();
+  const fee=Math.round(997*rate)/100;
+  expect(Number(first.data.amount)).toBe(997);
+  expect(Number(first.data.gross_amount)).toBe(997);
+  expect(Number(first.data.fee_value)).toBeCloseTo(fee,2);
+  expect(Number(first.data.net_amount)).toBeCloseTo(997-fee,2);
+  const duplicate=await a.rpc('record_patient_wallet_cash_v2',args);
+  expect(duplicate.error).toBeNull();expect(duplicate.data.id).toBe(first.data.id);
+  const invalid=await a.rpc('record_patient_wallet_cash_v2',{...args,p_request_id:randomUUID(),p_fee_pct:rate+0.01});
+  expect(invalid.error?.message).toContain('WALLET_RATE_CHANGED');
+  const outsider=await b.rpc('record_patient_wallet_cash_v2',{...args,p_request_id:randomUUID()});
+  expect(outsider.error).toBeTruthy();
+  const debit=await a.rpc('record_patient_wallet_cash_v2',{...args,p_request_id:randomUUID(),p_amount:100,p_method:'cartao_debito',p_card_brand:'elo',p_installments:1,p_fee_pct:debitRate,p_absorve_taxa:false});
+  expect(debit.error,debit.error?.message).toBeNull();
+  const debitGross=Math.round(100/(1-debitRate/100)*100)/100;
+  expect(Number(debit.data.gross_amount)).toBeCloseTo(debitGross,2);
+  expect(Number(debit.data.net_amount)).toBe(100);
+  const balance=await a.from('patient_wallet_balances_v').select('available').eq('patient_id',patientId).single();
+  expect(balance.error).toBeNull();expect(Number(balance.data!.available)).toBe(1097);
+  const current=await cash();
+  expect(Number(current.received)-Number(initial.received)).toBeCloseTo(997+debitGross,2);
+  expect(Number(current.fees)-Number(initial.fees)).toBeCloseTo(fee+debitGross-100,2);
+  expect(Number(current.net)-Number(initial.net)).toBeCloseTo(1097-fee,2);
+  const legacy=await a.rpc('record_patient_wallet_cash_v1',{p_patient_id:patientId,p_kind:'deposit',p_amount:20,p_method:'pix',p_cash_on:'2025-10-15',p_request_id:randomUUID()});
+  expect(legacy.error).toBeNull();expect(Number(legacy.data.net_amount)).toBe(20);
+});
