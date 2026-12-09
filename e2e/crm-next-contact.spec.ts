@@ -1,0 +1,56 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+import { browserLogin, signedInClient } from './helpers';
+
+test('CRM contact without patient can record a conversation and schedule the next contact', async ({ page }) => {
+  const a = await signedInClient('a');
+  const name = 'E2E TEST CRM Contact ' + randomUUID().slice(0, 8);
+  const phone = '439' + String(Date.now()).slice(-8);
+  await browserLogin(page, 'a');
+  await page.goto('/crm');
+  await page.getByRole('button', { name: 'Novo contato', exact: true }).click();
+  const modal = page.locator('.crm-modal');
+  await expect(modal.locator('details')).not.toHaveAttribute('open', '');
+  await modal.locator('input').nth(0).fill(name);
+  await modal.locator('input').nth(1).fill(phone);
+  await modal.getByRole('button', { name: 'Adicionar contato' }).click();
+  const card = page.locator('.crm-card').filter({ hasText: name }).first();
+  await expect(card).toBeVisible();
+  const contact = await a.from('contacts').select('id,patient_id').eq('name', name).single();
+  expect(contact.error).toBeNull();
+  expect(contact.data?.patient_id).toBeNull();
+  const deal = await a.from('deals').select('id').eq('contact_id', contact.data!.id).single();
+  expect(deal.error).toBeNull();
+
+  await card.getByRole('button').first().click();
+  const drawer = page.locator('.crm-drawer');
+  await drawer.getByRole('button', { name: 'Registrar contato', exact: true }).click();
+  await drawer.getByLabel('O que foi conversado? (opcional)').fill('Primeira mensagem enviada, sem resposta.');
+  await drawer.getByLabel('Me lembrar de entrar em contato novamente').check();
+  const date = drawer.getByLabel('Data do próximo contato');
+  const today = await date.getAttribute('min');
+  expect(today).toBeTruthy();
+  await date.fill(today!);
+  await drawer.getByRole('button', { name: 'Salvar contato', exact: true }).click();
+  await expect(drawer.getByText('Primeira mensagem enviada, sem resposta.').first()).toBeVisible();
+  const previous = await a.from('crm_followups').select('id,due_on,status').eq('deal_id', deal.data!.id).eq('status', 'open').single();
+  expect(previous.error).toBeNull();
+  expect(previous.data?.due_on).toBe(today);
+
+  await drawer.getByRole('button', { name: 'Registrar contato', exact: true }).click();
+  await drawer.getByLabel('O que foi conversado? (opcional)').fill('Segunda mensagem enviada.');
+  await expect(drawer.getByLabel(/Concluir lembretes de contato vencidos/)).toBeChecked();
+  await drawer.getByLabel('Me lembrar de entrar em contato novamente').check();
+  await drawer.getByRole('button', { name: '7 dias', exact: true }).click();
+  const next = await date.inputValue();
+  await drawer.getByRole('button', { name: 'Salvar contato', exact: true }).click();
+  await expect(drawer.getByText('Segunda mensagem enviada.').first()).toBeVisible();
+  const rows = await a.from('crm_followups').select('id,due_on,status').eq('deal_id', deal.data!.id);
+  expect(rows.error).toBeNull();
+  expect(rows.data?.filter(row => row.status === 'open')).toEqual([expect.objectContaining({ due_on: next })]);
+  expect(rows.data?.find(row => row.id === previous.data!.id)?.status).toBe('completed');
+  const activities = await a.from('crm_activities').select('note').eq('deal_id', deal.data!.id).eq('activity_type', 'contact');
+  expect(activities.error).toBeNull();
+  expect(activities.data?.map(row => row.note)).toEqual(expect.arrayContaining(['Primeira mensagem enviada, sem resposta.', 'Segunda mensagem enviada.']));
+  expect(activities.data).toHaveLength(2);
+});
