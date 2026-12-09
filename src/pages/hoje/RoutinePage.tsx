@@ -22,13 +22,14 @@ export function RoutinePage(){
  const from=selected??week,to=selected??end;
  useEffect(()=>{let active=true;setLoading(true);setError(false);setContacts([]);setCrm([]);
  void (async()=>{try {
- const [events,followups,deals,proposals]=await Promise.all([
+ const [events,followups,deals,proposals,recontacts]=await Promise.all([
  listContactCalendar(week,end),
  supabase.from('crm_followups').select('id,deal_id,due_on,status,note').gte('due_on',week).lte('due_on',end).in('status',['open','completed']),
  supabase.from('crm_pipeline_v').select('deal_id,contact_name,patient_name,stage,proposal_id,proposal_status,proposal_title'),
- supabase.from('treatment_proposal_versions').select('id,proposal_id,version_number,status,valid_until').gte('valid_until',week).lte('valid_until',end).eq('status','issued')
+ supabase.from('treatment_proposal_versions').select('id,proposal_id,version_number,status,valid_until').gte('valid_until',week).lte('valid_until',end).eq('status','issued'),
+ supabase.from('deals').select('id,recontact_on,recontact_note').eq('stage','negotiation').gte('recontact_on',week).lte('recontact_on',end)
  ]);
- if(followups.error||deals.error||proposals.error)throw new Error('CRM indisponível');
+ if(followups.error||deals.error||proposals.error||recontacts.error)throw new Error('CRM indisponível');
  const byDeal=new Map((deals.data??[]).map(d=>[d.deal_id,d]));
  const proposalIds=[...new Set((proposals.data??[]).map(p=>p.proposal_id))];
  const versions=proposalIds.length?await supabase.from('treatment_proposal_versions').select('id,proposal_id,version_number').in('proposal_id',proposalIds).order('version_number',{ascending:false}):{data:[],error:null};
@@ -36,6 +37,7 @@ export function RoutinePage(){
  const latest=new Map<string,string>();for(const v of versions.data??[])if(!latest.has(v.proposal_id))latest.set(v.proposal_id,v.id);
  const tasks:Task[]=[];
  for(const f of followups.data??[]){const d=byDeal.get(f.deal_id);if(!d||(['won','lost'].includes(d.stage)&&f.status==='open'))continue;tasks.push({id:'followup:'+f.id,date:f.due_on,name:d.patient_name??d.contact_name??'Contato',detail:f.note||'Próximo contato',href:'/crm',done:f.status==='completed',followupId:f.id});}
+ for(const r of recontacts.data??[]){const d=byDeal.get(r.id);if(!d||!r.recontact_on||(followups.data??[]).some(f=>f.deal_id===r.id&&f.due_on===r.recontact_on))continue;tasks.push({id:'recontact:'+r.id,date:r.recontact_on,name:d.patient_name??d.contact_name??'Contato',detail:r.recontact_note||'Retomar negociação',href:'/crm',done:false});}
  for(const p of proposals.data??[]){const d=(deals.data??[]).find(d=>d.proposal_id===p.proposal_id);if(!d||d.proposal_status!=='issued'||latest.get(p.proposal_id)!==p.id||!p.valid_until)continue;tasks.push({id:'proposal:'+p.id,date:p.valid_until,name:d.patient_name??d.contact_name??'Contato',detail:'Validade da proposta · '+(d.proposal_title??'Proposta'),href:'/crm/deals/'+d.deal_id+'/proposals/'+p.proposal_id,done:false});}
  if(active){setContacts(events);setCrm(tasks);}
  }catch{if(active)setError(true);}finally{if(active)setLoading(false);}})();return()=>{active=false};},[week,end,revision]);
