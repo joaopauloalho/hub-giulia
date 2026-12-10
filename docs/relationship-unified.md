@@ -2,7 +2,8 @@
 
 - Reativação, Vouchers, Contatos e Análise. /retencao redireciona para análise; deep links legados de categoria/calendário permanecem disponíveis.
 - Reativação e voucher usam uma leitura dedicada, sem mudar fontes compartilhadas nem os fluxos de Minha rotina, retornos, CRM, agenda e financeiro.
-- Voucher usa a heurística existente de primeiro atendimento sem valor após 21 dias, excluindo pagamentos positivos, pacientes agendadas, contatos recentes e opt-out. Não equivale a comprovação de voucher individual.
+- Reativação exige pagamento monetário positivo liquidado em procedimento ou pacote, incluindo saldo monetário aplicado em procedimento. Mantém o prazo configurado e as exclusões clínicas existentes.
+- Voucher usa primeiro atendimento gratuito após 21 dias (cortesia ou resgate de pacote de origem voucher), sem histórico de venda positiva, inclusive pendente. Cortesia não prova emissão individual de voucher. As duas filas são mutuamente exclusivas; pessoas nunca atendidas não entram nelas. Não cria nem move negociações do CRM automaticamente.
 - WhatsApp na nova lista só fica disponível com autorização registrada; não há envio automático. O contato usa o RPC manual existente.
 - Contatos personalizados têm tabela independente, RLS por usuário e paciente, conclusão, reabertura, edição e exclusão; não criam eventos clínicos ou tarefas CRM.
 - Análise usa get_retention_panel_v1: base de pagantes, porcentagem por origem, valores realmente recebidos, histórico por mês, ranking por paciente. Nenhuma receita nova é gravada.

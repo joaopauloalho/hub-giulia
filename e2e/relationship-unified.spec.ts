@@ -34,3 +34,58 @@ test('unified relationship keeps legacy links and isolates custom reminders', as
   await expect(page.getByRole('heading',{name:'Pacientes para reativar'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Propostas',exact:true})).toHaveCount(0);
 });
+
+test('paid reactivation and free voucher conversion never overlap', async () => {
+  const a = await signedInClient('a');
+  const b = await signedInClient('b');
+  const prefix = 'E2E Segment '+randomUUID().slice(0,8);
+  const user = (await a.auth.getUser()).data.user!;
+  const service = await a.from('services').insert({
+    user_id:user.id,name:prefix,type:'servico',price:100,cost_per_unit:0,duration_minutes:30,
+    active:true,is_injectable:false,return_enabled:false
+  }).select('id').single();
+  expect(service.error).toBeNull();
+  const make = async (suffix:string) => {
+    const r=await a.from('patients').insert({name:prefix+' '+suffix,phone:'43999998888',whatsapp_opt_in:true}).select('id').single();
+    expect(r.error).toBeNull();return r.data!.id as string;
+  };
+  const paid=await make('paid');
+  const free=await make('free');
+  const never=await make('never');
+  const pending=await make('pending');
+  const converted=await make('converted');
+  const pref=await a.from('relationship_preferences').select('reactivation_after_days').maybeSingle();
+  expect(pref.error).toBeNull();
+  const days=Math.max(45,Number(pref.data?.reactivation_after_days??45))+10;
+  const old=new Date(Date.now()-days*86400000).toISOString();
+  const future=new Date(Date.now()+10*86400000).toISOString().slice(0,10);
+  const visit=async (id:string,value:number,settled=true)=>{
+    const created=await a.rpc('create_procedure_v4',{
+      p_idempotency_key:randomUUID(),p_patient_id:id,p_appointment_id:null,p_performed_at:old,
+      p_items:[{service_id:service.data!.id,qty:1,final_price:value}],
+      p_payment_entries:value>0?[{method:'pix',base_amount:value,amount:value,card_brand:null,
+        installments:1,fee_pct:0,fee_value:0,net_amount:value,absorve_taxa:true,scheduled_date:settled?null:future}]:[],
+      p_injectable_maps:[],p_coverages:[],p_materials:[],p_notes:'E2E relationship segment',
+    });
+    expect(created.error).toBeNull();
+  };
+  await visit(paid,100);await visit(free,0);await visit(pending,100,false);await visit(converted,0);
+  const list=async(category:string,client=a)=>{
+    const r=await client.rpc('get_relationship_focus_v1',{p_category:category,p_search:prefix,p_include_snoozed:false});
+    expect(r.error).toBeNull();
+    return (r.data.items as {patient_id:string;opportunities:{type:string}[]}[]).map(row=>{
+      expect(row.opportunities.every(o=>o.type===category)).toBe(true);return row.patient_id;
+    });
+  };
+  expect(await list('reactivation')).toEqual([paid]);
+  expect((await list('voucher_conversion')).sort()).toEqual([free,converted].sort());
+  await visit(converted,100);
+  const reactivated=await list('reactivation');const vouchers=await list('voucher_conversion');
+  expect(reactivated.sort()).toEqual([paid,converted].sort());
+  expect(vouchers).toEqual([free]);
+  expect(reactivated.filter(id=>vouchers.includes(id))).toEqual([]);
+  expect([...reactivated,...vouchers]).not.toContain(never);
+  expect([...reactivated,...vouchers]).not.toContain(pending);
+  expect(await list('reactivation',b)).toEqual([]);
+  expect(await list('voucher_conversion',b)).toEqual([]);
+});

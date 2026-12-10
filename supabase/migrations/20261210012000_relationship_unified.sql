@@ -29,19 +29,56 @@ with cfg as (
   select (select auth.uid()) uid,
     coalesce((select recent_contact_cooldown_days from public.relationship_preferences where user_id=(select auth.uid())),7) cooldown,
     nullif(btrim(left(coalesce(p_search,''),80)),'') term
+), payment_history as (
+  -- A single monetary-history predicate for both categories makes them mutually exclusive.
+  -- Paid patient_credit represents a previously deposited monetary balance applied to treatment.
+  select pr.patient_id, pp.paid_at is not null
+    and pp.method in ('dinheiro','pix','pix_parcelado','cartao_credito','cartao_debito','patient_credit') as settled
+  from public.procedure_payments pp
+  join public.procedures pr on pr.id=pp.procedure_id and pr.user_id=pp.user_id
+  join cfg c on c.uid=pp.user_id
+  where pp.amount>0
+  union all
+  select pk.patient_id, pp.paid_at is not null
+    and pp.method in ('dinheiro','pix','cartao_credito','cartao_debito') as settled
+  from public.package_payments pp
+  join public.patient_packages pk on pk.id=pp.package_id and pk.user_id=pp.user_id
+  join cfg c on c.uid=pp.user_id
+  where pp.amount>0
+), commercial_history as (
+  select patient_id,bool_or(settled) as has_paid
+  from payment_history group by patient_id
 ), source as (
   select s.*, case when p.whatsapp_opt_in is true then s.phone else null end contact_phone,
     greatest(s.snoozed_until,st.snoozed_until) focus_snoozed_until
   from public.relationship_opportunity_sources_v1 s join cfg c on c.uid is not null and s.user_id=c.uid
   join public.patients p on p.id=s.patient_id and p.user_id=c.uid
+  left join commercial_history h on h.patient_id=p.id
   left join public.communication_attention_state st on st.user_id=c.uid and st.item_key='relationship-focus:'||s.person_id::text||':'||s.opportunity_type
   where s.opportunity_type in ('reactivation','voucher_conversion') and p.archived_at is null
     and p.whatsapp_opt_out_at is null and s.next_appointment_at is null
     and (s.last_contact_at is null or s.last_contact_at<=now()-make_interval(days=>c.cooldown))
-    and (s.opportunity_type<>'voucher_conversion' or (
-      not exists(select 1 from public.procedure_payments pp join public.procedures pr on pr.id=pp.procedure_id and pr.user_id=pp.user_id where pr.patient_id=p.id and pp.user_id=c.uid and pp.paid_at is not null and pp.amount>0)
-      and not exists(select 1 from public.package_payments pp join public.patient_packages pk on pk.id=pp.package_id and pk.user_id=pp.user_id where pk.patient_id=p.id and pp.user_id=c.uid and pp.paid_at is not null and pp.amount>0)
-    ))
+    and (
+      (s.opportunity_type='reactivation' and coalesce(h.has_paid,false))
+      or (s.opportunity_type='voucher_conversion' and h.patient_id is null
+        -- A zero-value attendance is only a suggestion, not proof of a voucher.
+        -- Do not treat a paid plan, non-voucher package redemption or unpaid sale as a free voucher.
+        and exists(
+          select 1 from public.procedures pr
+          where pr.id=s.source_id and pr.user_id=c.uid and pr.patient_id=p.id
+          and (pr.payment_method='cortesia' or (
+            pr.payment_method='package_credit' and exists(
+              select 1 from public.package_redemptions r
+              join public.patient_packages pk on pk.id=r.package_id and pk.user_id=r.user_id
+              where r.user_id=c.uid and r.patient_id=p.id and r.procedure_id_snapshot=pr.id and pk.source_type='voucher'
+            )
+          ))
+        )
+        and not exists(
+          select 1 from public.procedures pr where pr.user_id=c.uid and pr.patient_id=p.id and pr.total_value>0
+        )
+      )
+    )
 ), wanted as (
  select s.* from source s cross join cfg c
  where s.opportunity_type=case when p_category='voucher_conversion' then 'voucher_conversion' else 'reactivation' end
