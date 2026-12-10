@@ -1,5 +1,7 @@
 -- Additive relationship UI. Existing operational RPCs and tables remain unchanged.
 begin;
+-- Independent commercial reactivation window; legacy operational preferences stay intact.
+alter table public.relationship_preferences add column if not exists focus_reactivation_after_days integer not null default 150 check (focus_reactivation_after_days between 30 and 1460);
 create table if not exists public.relationship_custom_reminders (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
@@ -28,6 +30,9 @@ create or replace function public.get_relationship_focus_v1(
 with cfg as (
   select (select auth.uid()) uid,
     coalesce((select recent_contact_cooldown_days from public.relationship_preferences where user_id=(select auth.uid())),7) cooldown,
+    coalesce((select focus_reactivation_after_days from public.relationship_preferences where user_id=(select auth.uid())),150) reactivation_days,
+    coalesce((select reactivation_enabled from public.relationship_preferences where user_id=(select auth.uid())),true) reactivation_enabled,
+    (now() at time zone 'America/Sao_Paulo')::date today,
     nullif(btrim(left(coalesce(p_search,''),80)),'') term
 ), payment_history as (
   -- A single monetary-history predicate for both categories makes them mutually exclusive.
@@ -48,10 +53,31 @@ with cfg as (
 ), commercial_history as (
   select patient_id,bool_or(settled) as has_paid
   from payment_history group by patient_id
+), candidates as (
+  -- Voucher retains the existing 21-day definition. Reactivation is evaluated independently
+  -- so a previous legacy 45-day setting cannot truncate or expand this new list.
+  select s.* from public.relationship_opportunity_sources_v1 s join cfg c on s.user_id=c.uid
+  where s.opportunity_type='voucher_conversion'
+  union all
+  select p.user_id,p.person_type,p.person_id,p.patient_id,p.contact_id,p.display_name,p.phone,
+    p.last_visit_at,p.next_appointment_at,p.last_contact_at,p.snoozed_until,
+    'reactivation:'||p.patient_id::text,'reactivation'::text,'reactivation'::text,100,
+    p.last_visit_at,'Sem atendimento há '||(c.today-(p.last_visit_at at time zone 'America/Sao_Paulo')::date)::text||' dias',
+    'relationship_patient'::text,p.patient_id,'inactive'::text,null::date,
+    c.today-(p.last_visit_at at time zone 'America/Sao_Paulo')::date,
+    null::numeric,null::jsonb,null::date,'/pacientes/'||p.patient_id::text,
+    'relationship:patient:'||p.patient_id::text||':reactivation','relationship_reactivation'::text,
+    jsonb_build_object('last_visit_at',p.last_visit_at)
+  from public.relationship_person_context_v1 p join cfg c on p.user_id=c.uid
+  where c.reactivation_enabled and p.person_type='patient' and p.last_visit_at is not null
+    and (p.last_visit_at at time zone 'America/Sao_Paulo')::date<=c.today-c.reactivation_days
+    and p.next_appointment_at is null and not p.has_active_aftercare
+    and not exists(select 1 from public.procedure_returns r where r.user_id=p.user_id
+      and r.patient_id=p.patient_id and r.completed_at is null and r.dismissed_at is null)
 ), source as (
   select s.*, case when p.whatsapp_opt_in is true then s.phone else null end contact_phone,
     greatest(s.snoozed_until,st.snoozed_until) focus_snoozed_until
-  from public.relationship_opportunity_sources_v1 s join cfg c on c.uid is not null and s.user_id=c.uid
+  from candidates s join cfg c on c.uid is not null and s.user_id=c.uid
   join public.patients p on p.id=s.patient_id and p.user_id=c.uid
   left join commercial_history h on h.patient_id=p.id
   left join public.communication_attention_state st on st.user_id=c.uid and st.item_key='relationship-focus:'||s.person_id::text||':'||s.opportunity_type

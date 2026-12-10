@@ -8,3 +8,5 @@
 - Contatos personalizados têm tabela independente, RLS por usuário e paciente, conclusão, reabertura, edição e exclusão; não criam eventos clínicos ou tarefas CRM.
 - Análise usa get_retention_panel_v1: base de pagantes, porcentagem por origem, valores realmente recebidos, histórico por mês, ranking por paciente. Nenhuma receita nova é gravada.
 - Referências: https://jane.app/guide/referral-report ; https://jane.app/guide/patient-retention-report ; https://help.cliniko.com/en/articles/8410284-set-up-patient-recalls
+
+- Prazo comercial independente: 150 dias (aproximadamente cinco meses), alterável para 90, 120, 180 ou número personalizado de 30 a 1460 dias. A escolha é persistida por profissional. O prazo legado de outros fluxos permanece inalterado.

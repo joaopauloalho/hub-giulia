@@ -28,7 +28,7 @@ test('unified relationship keeps legacy links and isolates custom reminders', as
   await expect(page.getByText('Contato personalizado de teste')).toBeVisible();
   await page.locator('.relationship-contact-row').filter({hasText:name}).getByRole('button',{name:'Concluir'}).click();
   await expect(page.getByText('Contato personalizado de teste')).toHaveCount(0);
-  await page.getByRole('button',{name:'Concluídos',exact:true}).click();
+  await page.getByRole('button',{name:/^Concluídos/}).click();
   await expect(page.getByText('Contato personalizado de teste')).toBeVisible();
   await page.getByRole('button',{name:'Reativação',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Pacientes para reativar'})).toBeVisible();
@@ -50,18 +50,21 @@ test('paid reactivation and free voucher conversion never overlap', async () => 
     expect(r.error).toBeNull();return r.data!.id as string;
   };
   const paid=await make('paid');
+  const recent=await make('four months');
   const free=await make('free');
   const never=await make('never');
   const pending=await make('pending');
   const converted=await make('converted');
-  const pref=await a.from('relationship_preferences').select('reactivation_after_days').maybeSingle();
+  const pref=await a.from('relationship_preferences').select('focus_reactivation_after_days').maybeSingle();
   expect(pref.error).toBeNull();
-  const days=Math.max(45,Number(pref.data?.reactivation_after_days??45))+10;
+  const originalDays=Number(pref.data?.focus_reactivation_after_days??150);
+  expect(originalDays).toBe(150);
+  const days=160;
   const old=new Date(Date.now()-days*86400000).toISOString();
   const future=new Date(Date.now()+10*86400000).toISOString().slice(0,10);
-  const visit=async (id:string,value:number,settled=true)=>{
+  const visit=async (id:string,value:number,settled=true,performedAt=old)=>{
     const created=await a.rpc('create_procedure_v4',{
-      p_idempotency_key:randomUUID(),p_patient_id:id,p_appointment_id:null,p_performed_at:old,
+      p_idempotency_key:randomUUID(),p_patient_id:id,p_appointment_id:null,p_performed_at:performedAt,
       p_items:[{service_id:service.data!.id,qty:1,final_price:value}],
       p_payment_entries:value>0?[{method:'pix',base_amount:value,amount:value,card_brand:null,
         installments:1,fee_pct:0,fee_value:0,net_amount:value,absorve_taxa:true,scheduled_date:settled?null:future}]:[],
@@ -69,7 +72,7 @@ test('paid reactivation and free voucher conversion never overlap', async () => 
     });
     expect(created.error).toBeNull();
   };
-  await visit(paid,100);await visit(free,0);await visit(pending,100,false);await visit(converted,0);
+  await visit(paid,100);await visit(recent,100,true,new Date(Date.now()-130*86400000).toISOString());await visit(free,0);await visit(pending,100,false);await visit(converted,0);
   const list=async(category:string,client=a)=>{
     const r=await client.rpc('get_relationship_focus_v1',{p_category:category,p_search:prefix,p_include_snoozed:false});
     expect(r.error).toBeNull();
@@ -88,4 +91,13 @@ test('paid reactivation and free voucher conversion never overlap', async () => 
   expect([...reactivated,...vouchers]).not.toContain(pending);
   expect(await list('reactivation',b)).toEqual([]);
   expect(await list('voucher_conversion',b)).toEqual([]);
+  try {
+    const updated=await a.from('relationship_preferences').upsert({user_id:user.id,focus_reactivation_after_days:120},{onConflict:'user_id'});
+    expect(updated.error).toBeNull();
+    expect((await list('reactivation')).sort()).toEqual([paid,converted,recent].sort());
+    expect(await list('voucher_conversion')).toEqual([free]);
+  } finally {
+    const restored=await a.from('relationship_preferences').update({focus_reactivation_after_days:originalDays}).eq('user_id',user.id);
+    expect(restored.error).toBeNull();
+  }
 });
