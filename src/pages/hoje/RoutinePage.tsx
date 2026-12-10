@@ -40,7 +40,7 @@ export function RoutinePage(){
  if(versions.error)throw versions.error;
  const latest=new Map<string,string>();for(const v of versions.data??[])if(!latest.has(v.proposal_id))latest.set(v.proposal_id,v.id);
  const tasks:Task[]=[];
- for(const f of followups.data??[]){const d=byDeal.get(f.deal_id);if(!d||(['won','lost'].includes(d.stage)&&f.status==='open'))continue;tasks.push({id:'followup:'+f.id,date:f.due_on,name:d.patient_name??d.contact_name??'Contato',detail:f.note||'Próximo contato',href:'/crm',done:f.status==='completed',followupId:f.id});}
+ for(const f of followups.data??[]){const d=byDeal.get(f.deal_id);if(!d)continue;tasks.push({id:'followup:'+f.id,date:f.due_on,name:d.patient_name??d.contact_name??'Contato',detail:f.note||'Próximo contato',href:'/crm',done:f.status==='completed',followupId:f.id});}
  for(const r of recontacts.data??[]){const d=byDeal.get(r.id);if(!d||!r.recontact_on||(followups.data??[]).some(f=>f.deal_id===r.id&&f.due_on===r.recontact_on))continue;tasks.push({id:'recontact:'+r.id,date:r.recontact_on,name:d.patient_name??d.contact_name??'Contato',detail:r.recontact_note||'Retomar negociação',href:'/crm',done:false});}
  for(const p of proposals.data??[]){const d=(deals.data??[]).find(d=>d.proposal_id===p.proposal_id);if(!d||d.proposal_status!=='issued'||latest.get(p.proposal_id)!==p.id||!p.valid_until)continue;tasks.push({id:'proposal:'+p.id,date:p.valid_until,name:d.patient_name??d.contact_name??'Contato',detail:'Validade da proposta · '+(d.proposal_title??'Proposta'),href:'/crm/deals/'+d.deal_id+'/proposals/'+p.proposal_id,done:false});}
  if(active){setContacts(events);setCrm(tasks);}
