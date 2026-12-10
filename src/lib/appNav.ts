@@ -18,9 +18,8 @@ export const APP_NAV: AppNavItem[] = [
   { id: 'retornos', to: '/retornos', label: 'Retornos', note: 'Acompanhamentos clínicos' },
   { id: 'indicacoes', to: '/indicacoes', label: 'Indicações', note: 'Quem indicou e o brinde' },
   { id: 'crm', to: '/crm', label: 'CRM', note: 'Funil e follow-ups', end: true },
-  { id: 'relacionamento', to: '/relacionamento', label: 'Relacionamento', note: 'Quem merece um contato' },
+  { id: 'relacionamento', to: '/relacionamento', label: 'Relacionamento', note: 'Reativação, contatos e análise' },
   { id: 'financeiro', to: '/financeiro', label: 'Financeiro', note: 'Recebimentos' },
-  { id: 'retencao', to: '/retencao', label: 'Retenção', note: 'Quem esfriou e o valor pago' },
   { id: 'saude', to: '/saude', label: 'Saúde', note: 'Qualidade dos dados' },
   { id: 'catalogo', to: '/catalogo', label: 'Catálogo', note: 'Serviços' },
 ];
