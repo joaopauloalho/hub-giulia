@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bell, CalendarPlus, ChevronLeft, ChevronRight, Clock3, MessageCircle, Search, Settings, UserRound, X } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useRelationshipCenter } from '../../hooks/useRelationship';
 import { buildSafeWhatsAppUrl, whatsappRecipientDigits } from '../../lib/whatsapp';
 import { copyCommunicationText, DEFAULT_COMMUNICATION_TEMPLATES, firstName, formatCommunicationDate, renderCommunicationTemplate, type CommunicationPlaceholder } from '../../lib/communications';
@@ -10,7 +10,6 @@ import { useToast } from '../../hooks/useToast';
 import './relationship.css';
 import { ContactCalendarPage } from './ContactCalendarPage';
 import { RetentionSummary, RetentionAnalysis, useRetentionPanel } from '../retencao/RetencaoPage';
-import { RelationshipContacts } from './RelationshipContacts';
 
 const FILTERS: Array<{ key: RelationshipOpportunityType | null; label: string }> = [
   { key: null, label: 'Todas' },
@@ -261,20 +260,21 @@ export function RelationshipPage() {
   const requested = params.get('category') as RelationshipOpportunityType | null;
   const category = FILTERS.some(item => item.key === requested) && requested ? requested : null;
   const legacy = Boolean((category && category !== 'reactivation' && category !== 'voucher_conversion') || (!category && params.get('person_id')));
-  const section = view === 'analysis' ? 'analysis' : view === 'contacts' ? 'contacts' : view === 'calendar' ? 'calendar' : legacy ? 'legacy' : category === 'voucher_conversion' ? 'voucher_conversion' : 'reactivation';
+  const section = view === 'analysis' ? 'analysis' : view === 'calendar' ? 'calendar' : legacy ? 'legacy' : category === 'voucher_conversion' ? 'voucher_conversion' : 'reactivation';
   const change = (next: string) => {
     const value = new URLSearchParams();
-    if (next === 'analysis' || next === 'contacts') value.set('view', next);
+    if (next === 'analysis') value.set('view', next);
     else value.set('category', next);
     setParams(value);
   };
-  const tabs = [{id:'reactivation',label:'Reativação'},{id:'voucher_conversion',label:'Vouchers'},{id:'contacts',label:'Contatos'},{id:'analysis',label:'Análise'}];
+  const tabs = [{id:'reactivation',label:'Reativação'},{id:'voucher_conversion',label:'Vouchers'},{id:'analysis',label:'Análise'}];
+  if (view === 'contacts') return <Navigate to="/crm" replace />;
   return <div className="relationship-unified">
     <header className="relationship-unified-head"><h1>Relacionamento</h1><p className="page-sub">Fidelização e oportunidades de contato.</p></header>
     <RetentionSummary {...retention}/>
     <nav className="relationship-unified-tabs" aria-label="Seções do relacionamento">
       {tabs.map(tab => <button type="button" key={tab.id} aria-pressed={section===tab.id} className={'btn btn--sm '+(section===tab.id?'btn--primary':'btn--secondary')} onClick={()=>change(tab.id)}>{tab.label}</button>)}
     </nav>
-    {section === 'analysis' ? <RetentionAnalysis {...retention}/> : section === 'contacts' ? <RelationshipContacts/> : section === 'calendar' ? <ContactCalendarPage/> : <RelationshipOpportunities key={section==='legacy'?'legacy-'+category:section} focus={!legacy} initial={legacy?category:section==='voucher_conversion'?'voucher_conversion':'reactivation'}/>}
+    {section === 'analysis' ? <RetentionAnalysis {...retention}/> : section === 'calendar' ? <ContactCalendarPage/> : <RelationshipOpportunities key={section==='legacy'?'legacy-'+category:section} focus={!legacy} initial={legacy?category:section==='voucher_conversion'?'voucher_conversion':'reactivation'}/>}
   </div>;
 }
