@@ -4,6 +4,8 @@ import {
   classifyReturnWindow,
   returnNeedsAttention,
   isArchivedReturn,
+  isActiveReturnSuggestion,
+  returnStateFromItem,
 } from './returnStatus';
 
 describe('returnStatus', () => {
@@ -82,5 +84,28 @@ describe('daily clinical suggestions', () => {
     expect(isArchivedReturn({ ...old, completedAt: '2026-06-05' }, '2026-12-07')).toBe(false);
     expect(isArchivedReturn({ ...old, dismissedAt: '2026-06-05' }, '2026-12-07')).toBe(false);
     expect(classifyReturnOperation({ ...old, appointmentId: 'a', appointmentStatus: 'nao_compareceu' })).toBe('open');
+  });
+});
+
+describe('shared clinical active queue', () => {
+  const today = '2026-12-10';
+  const recent = { windowStartIso: '2026-11-01', windowEndIso: '2026-11-10' };
+  const active = (item: Parameters<typeof returnStateFromItem>[0]) => isActiveReturnSuggestion(returnStateFromItem(item), today);
+  it('keeps the exact 30-day boundary and excludes historical October returns', () => {
+    expect(active(recent)).toBe(true);
+    expect(active({ ...recent, windowEndIso: '2026-11-09' })).toBe(false);
+    expect(active({ windowStartIso: '2026-09-18', windowEndIso: '2026-10-18' })).toBe(false);
+    expect(active({ windowStartIso: '2026-10-06', windowEndIso: '2026-10-12' })).toBe(false);
+  });
+  it('excludes resolved, dispensed and scheduled items; keeps contacted items awaiting resolution', () => {
+    expect(active({ ...recent, completedAt: today })).toBe(false);
+    expect(active({ ...recent, dismissedAt: today })).toBe(false);
+    expect(active({ ...recent, appointmentId: 'a', appointmentStatus: 'confirmado' })).toBe(false);
+    expect(active({ ...recent, contactedAt: today })).toBe(true);
+    expect(active({ ...recent, appointmentId: 'a', appointmentStatus: 'cancelado' })).toBe(true);
+  });
+  it('preserves future suggestions for the calendar and excludes old contacted items', () => {
+    expect(active({ windowStartIso: '2027-03-10', windowEndIso: '2027-03-10' })).toBe(true);
+    expect(active({ ...recent, windowEndIso: '2026-10-18', contactedAt: '2026-10-18' })).toBe(false);
   });
 });
