@@ -41,7 +41,7 @@ test('birthdays appear for the right tenant and disappear after contact is recor
   expect((otherTenant.data ?? []).some((row: { display_name?: string }) => row.display_name === name)).toBe(false);
 
   await browserLogin(page, 'a');
-  await page.goto('/relacionamento');
+  await page.goto('/relacionamento?category=birthday');
   await expect(page.getByText(name)).toBeVisible();
   await expect(page.getByText('Aniversário hoje').first()).toBeVisible();
   const personCard = page.locator('.relationship-person-card').filter({ hasText: name }).first();

@@ -19,7 +19,8 @@ describe('clinic home', () => {
     expect(hidden).not.toContain('Comunicação');
     expect(hidden).toContain('Minha rotina');
     expect(hidden).toContain('Indicações');
-    expect(hidden).toContain('Retenção');
+    expect(hidden).not.toContain('Retenção');
+    expect(hidden).toContain('Relacionamento');
     expect(visibleNav(APP_NAV, false).filter(item => item.mobilePrimary).map(item => item.label)).toEqual(['Minha rotina', 'Agenda', 'Pacientes']);
     expect(visibleNav(APP_NAV, true).map(item => item.label)).toEqual(expect.arrayContaining(['Agenda', 'Comunicação']));
   });

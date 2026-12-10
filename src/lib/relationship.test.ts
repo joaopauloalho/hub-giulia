@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { relationshipCreditSummary, relationshipDate, relationshipPersonStateKey, sortRelationshipOpportunities, type RelationshipOpportunity } from './relationship';
+import { DEFAULT_FOCUS_REACTIVATION_DAYS, FOCUS_REACTIVATION_PRESETS, validReactivationDays, relationshipCreditSummary, relationshipDate, relationshipPersonStateKey, sortRelationshipOpportunities, type RelationshipOpportunity } from './relationship';
 
 const opportunity = (key: string, type: RelationshipOpportunity['type'], priority_class: string): RelationshipOpportunity => ({
   key,
@@ -21,6 +21,13 @@ const opportunity = (key: string, type: RelationshipOpportunity['type'], priorit
 });
 
 describe('relationship helpers', () => {
+  it('defaults commercial reactivation to 150 days and validates custom periods',()=>{
+    expect(DEFAULT_FOCUS_REACTIVATION_DAYS).toBe(150);
+    expect(FOCUS_REACTIVATION_PRESETS).toEqual([90,120,150,180]);
+    expect(validReactivationDays(120)).toBe(true);
+    expect(validReactivationDays(135)).toBe(true);
+    for(const days of [0,29,1461,120.5,NaN])expect(validReactivationDays(days)).toBe(false);
+  });
   it('keeps canonical patient/contact identities separate', () => {
     expect(relationshipPersonStateKey('patient', 'same-name')).toBe('relationship:patient:same-name');
     expect(relationshipPersonStateKey('contact', 'same-name')).toBe('relationship:contact:same-name');

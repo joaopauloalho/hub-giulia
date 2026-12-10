@@ -4,11 +4,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useRelationshipCenter } from '../../hooks/useRelationship';
 import { buildSafeWhatsAppUrl, whatsappRecipientDigits } from '../../lib/whatsapp';
 import { copyCommunicationText, DEFAULT_COMMUNICATION_TEMPLATES, firstName, formatCommunicationDate, renderCommunicationTemplate, type CommunicationPlaceholder } from '../../lib/communications';
-import { RELATIONSHIP_TYPE_LABEL, relationshipCreditSummary, relationshipDate, relationshipDateTime, type RelationshipOpportunity, type RelationshipOpportunityType, type RelationshipPerson, type RelationshipPreferences } from '../../lib/relationship';
+import { RELATIONSHIP_TYPE_LABEL, FOCUS_REACTIVATION_PRESETS, validReactivationDays, relationshipCreditSummary, relationshipDate, relationshipDateTime, type RelationshipOpportunity, type RelationshipOpportunityType, type RelationshipPerson, type RelationshipPreferences } from '../../lib/relationship';
 import { appendReturnTo } from '../../lib/operational';
 import { useToast } from '../../hooks/useToast';
 import './relationship.css';
 import { ContactCalendarPage } from './ContactCalendarPage';
+import { RetentionSummary, RetentionAnalysis, useRetentionPanel } from '../retencao/RetencaoPage';
+import { RelationshipContacts } from './RelationshipContacts';
 
 const FILTERS: Array<{ key: RelationshipOpportunityType | null; label: string }> = [
   { key: null, label: 'Todas' },
@@ -17,6 +19,11 @@ const FILTERS: Array<{ key: RelationshipOpportunityType | null; label: string }>
   { key: 'proposal', label: 'Propostas' },
   { key: 'credit', label: 'Créditos' },
   { key: 'reactivation', label: 'Reativação' },
+  { key: 'voucher_conversion', label: 'Vouchers' },
+  { key: 'birthday', label: 'Aniversários' },
+  { key: 'maintenance_due', label: 'Manutenção' },
+  { key: 'followup', label: 'Contatos CRM' },
+  { key: 'payment', label: 'Pagamentos' },
 ];
 
 function localToday(): string {
@@ -37,7 +44,7 @@ function PersonCard({ person, active, onOpen, onWhatsApp, onSnooze }: { person: 
   const main = person.opportunities[0];
   return <article className={`relationship-person-card${active ? ' relationship-person-card--active' : ''}`}>
     <button type="button" className="relationship-person-main" onClick={onOpen}>
-      <div className="relationship-person-title"><strong>{person.display_name}</strong><span>{person.opportunity_count} motivo{person.opportunity_count === 1 ? '' : 's'}</span></div>
+      <div className="relationship-person-title"><strong>{person.display_name}</strong>{person.opportunity_count > 1 && <span>{person.opportunity_count} motivos</span>}</div>
       <div className="relationship-main-reason">{main?.label}</div>
       {person.opportunities.length > 1 && <div className="relationship-badges">{person.opportunities.slice(1, 4).map(item => <OpportunityBadge key={item.key} opportunity={item} />)}</div>}
       <dl className="relationship-meta">
@@ -49,9 +56,9 @@ function PersonCard({ person, active, onOpen, onWhatsApp, onSnooze }: { person: 
     <div className="relationship-card-actions">
       <button type="button" className="btn btn--primary btn--sm" onClick={onWhatsApp} disabled={!person.phone}><MessageCircle size={15} /> WhatsApp</button>
       <button type="button" className="btn btn--secondary btn--sm" onClick={onOpen}>Abrir</button>
-      <button type="button" className="btn btn--ghost btn--sm" onClick={onSnooze}><Bell size={15} /> Lembrar</button>
+      <button type="button" className="btn btn--ghost btn--sm" onClick={onSnooze}><Bell size={15} /> Adiar</button>
     </div>
-    {!person.phone && <div className="relationship-phone-warning">Sem telefone cadastrado.</div>}
+    {!person.phone && <div className="relationship-phone-warning">WhatsApp indisponível: telefone ausente ou autorização não registrada.</div>}
   </article>;
 }
 
@@ -130,22 +137,22 @@ function SnoozeDialog({ person, onClose, onSave }: { person: RelationshipPerson;
   return <div className="relationship-modal-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}><section className="relationship-modal relationship-modal--small" role="dialog" aria-modal="true" aria-label="Lembrar depois"><div className="relationship-modal-head"><div><span className="page-sub">Lembrar depois</span><h3>{person.display_name}</h3></div><button type="button" className="icon-btn" onClick={onClose}><X size={18} /></button></div><div className="relationship-snooze-presets"><button className="btn btn--ghost btn--sm" onClick={() => setDate(addDaysIso(1))}>Amanhã</button><button className="btn btn--ghost btn--sm" onClick={() => setDate(addDaysIso(7))}>7 dias</button><button className="btn btn--ghost btn--sm" onClick={() => setDate(addDaysIso(30))}>30 dias</button></div><label className="relationship-field"><span>Reaparecer em</span><input type="date" min={localToday()} value={date} onChange={event => setDate(event.target.value)} /></label><button type="button" className="btn btn--primary btn--sm" disabled={!date || saving} onClick={() => void save()}>{saving ? 'Salvando...' : 'Lembrar nesta data'}</button></section></div>;
 }
 
-function RelationshipOpportunities() {
+function RelationshipOpportunities({ focus, initial }: { focus: boolean; initial: RelationshipOpportunityType | null }) {
   const { toast } = useToast();
   const [params, setParams] = useSearchParams();
-  const initialCategory = params.get('category') as RelationshipOpportunityType | null;
-  const [category, setCategory] = useState<RelationshipOpportunityType | null>(FILTERS.some(item => item.key === initialCategory) ? initialCategory : null);
+  const [category, setCategory] = useState<RelationshipOpportunityType | null>(initial);
   const [searchDraft, setSearchDraft] = useState(params.get('q') ?? '');
   const [search, setSearch] = useState((params.get('q') ?? '').trim().slice(0, 80));
   const [includeSnoozed, setIncludeSnoozed] = useState(params.get('snoozed') === '1');
   const [page, setPage] = useState(() => Math.max(0, Number(params.get('page') ?? 0) || 0));
-  const hub = useRelationshipCenter({ category, search, includeSnoozed, page });
+  const hub = useRelationshipCenter({ category, search, includeSnoozed, page, focus });
   const [selected, setSelected] = useState<RelationshipPerson | null>(null);
   const [reasonPerson, setReasonPerson] = useState<RelationshipPerson | null>(null);
   const [compose, setCompose] = useState<{ person: RelationshipPerson; opportunity: RelationshipOpportunity } | null>(null);
   const [messageBody, setMessageBody] = useState('');
   const [snoozePerson, setSnoozePerson] = useState<RelationshipPerson | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
   const [draftPrefs, setDraftPrefs] = useState<RelationshipPreferences>(hub.preferences);
   const [proposalDays, setProposalDays] = useState(hub.communicationPreferences.proposal_followup_days);
   const [packageDays, setPackageDays] = useState(hub.communicationPreferences.package_expiry_days);
@@ -190,7 +197,7 @@ function RelationshipOpportunities() {
 
   const countFor = (key: RelationshipOpportunityType | null) => key === null ? hub.summary.total : hub.summary[key];
   const beginMessage = (person: RelationshipPerson, opportunity?: RelationshipOpportunity) => {
-    if (!person.phone) { toast.error('Sem telefone cadastrado.'); return; }
+    if (!person.phone) { toast.error('WhatsApp indisponível: telefone ausente ou autorização não registrada.'); return; }
     if (!opportunity && person.opportunities.length > 1) { setReasonPerson(person); return; }
     const target = opportunity ?? person.opportunities[0];
     if (!target) return;
@@ -198,6 +205,8 @@ function RelationshipOpportunities() {
     const hasTypedCreditUnits = target.type === 'credit' && (target.remaining ?? []).some(item => !item.unit_label.toLowerCase().includes('crédito'));
     const template = override?.enabled
       ? override.body
+      : target.type === 'voucher_conversion'
+        ? 'Oi, {first_name}! Tudo bem? Passando para saber como sua pele ficou depois do nosso atendimento. Se quiser conversar sobre os próximos cuidados, estou por aqui!'
       : hasTypedCreditUnits
         ? 'Oi, {first_name}! Tudo bem? Você ainda tem disponível no seu plano: {remaining_credits}. A validade é até {valid_until}. Se quiser, podemos organizar seu próximo horário.'
         : DEFAULT_COMMUNICATION_TEMPLATES[target.template_key];
@@ -210,16 +219,19 @@ function RelationshipOpportunities() {
   };
 
   const saveSettings = async () => {
-    try { await hub.savePreferences(draftPrefs, { proposal_followup_days: proposalDays, package_expiry_days: packageDays }); toast.success('Preferências salvas.'); setSettingsOpen(false); }
-    catch (err) { console.error('[relationship] preferences failed', err); toast.error('Não foi possível salvar as preferências.'); }
+    if (savingSettings || !validReactivationDays(draftPrefs.reactivation_after_days)) return;
+    setSavingSettings(true);
+    try { await hub.savePreferences(draftPrefs, { proposal_followup_days: proposalDays, package_expiry_days: packageDays }); toast.success('Preferências salvas.'); setPage(0); setSettingsOpen(false); }
+    catch (err) { console.error('[relationship] preferences failed', err); toast.error('Não foi possível salvar as preferências.'); } finally { setSavingSettings(false); }
   };
 
   return <div className="relationship-page">
-    <header className="relationship-header"><div><span className="page-sub">Relacionamento</span><h1>Pessoas para olhar</h1><p>O Hub encontra os motivos. Você decide se vale agir.</p></div><button type="button" className="btn btn--secondary btn--sm" onClick={() => setSettingsOpen(value => !value)}><Settings size={16} /> Configurações</button></header>
-    <section className="relationship-summary" aria-label="Resumo de relacionamento">{FILTERS.map(filter => <button type="button" key={filter.key ?? 'all'} className={category === filter.key ? 'relationship-summary-card relationship-summary-card--active' : 'relationship-summary-card'} onClick={() => { setCategory(filter.key); setPage(0); }}><strong>{countFor(filter.key)}</strong><span>{filter.label}</span></button>)}</section>
-    {settingsOpen && <section className="relationship-settings card"><div className="relationship-settings-head"><div><strong>Regras de relacionamento</strong><p className="page-sub">Poucas janelas, por profissional. Proposta e crédito reutilizam a Comunicação 3.4.</p></div><button className="icon-btn" type="button" onClick={() => setSettingsOpen(false)}><X size={17} /></button></div><div className="relationship-toggle-grid"><label><input type="checkbox" checked={draftPrefs.returns_enabled} onChange={event => setDraftPrefs(value => ({ ...value, returns_enabled: event.target.checked }))} /> Retornos</label><label><input type="checkbox" checked={draftPrefs.proposals_enabled} onChange={event => setDraftPrefs(value => ({ ...value, proposals_enabled: event.target.checked }))} /> Propostas</label><label><input type="checkbox" checked={draftPrefs.credits_enabled} onChange={event => setDraftPrefs(value => ({ ...value, credits_enabled: event.target.checked }))} /> Créditos</label><label><input type="checkbox" checked={draftPrefs.reactivation_enabled} onChange={event => setDraftPrefs(value => ({ ...value, reactivation_enabled: event.target.checked }))} /> Reativação</label></div><div className="relationship-settings-grid"><label className="relationship-field"><span>Reativação após</span><div><input type="number" min={30} max={1460} value={draftPrefs.reactivation_after_days} onChange={event => setDraftPrefs(value => ({ ...value, reactivation_after_days: Number(event.target.value) }))} /><small>dias sem atendimento</small></div></label><label className="relationship-field"><span>Proposta após</span><div><input type="number" min={0} max={30} value={proposalDays} onChange={event => setProposalDays(Number(event.target.value))} /><small>dias sem contato</small></div></label><label className="relationship-field"><span>Crédito quando faltar</span><div><input type="number" min={1} max={90} value={packageDays} onChange={event => setPackageDays(Number(event.target.value))} /><small>dias para vencer</small></div></label><label className="relationship-field"><span>Contato recente</span><div><input type="number" min={0} max={90} value={draftPrefs.recent_contact_cooldown_days} onChange={event => setDraftPrefs(value => ({ ...value, recent_contact_cooldown_days: Number(event.target.value) }))} /><small>dias de pausa</small></div></label></div><button type="button" className="btn btn--primary btn--sm" onClick={() => void saveSettings()}>Salvar regras</button></section>}
-    <div className="relationship-toolbar"><label className="relationship-search"><Search size={16} /><input value={searchDraft} onChange={event => setSearchDraft(event.target.value)} placeholder="Buscar por nome ou telefone" maxLength={80} /></label><label className="relationship-snoozed-toggle"><input type="checkbox" checked={includeSnoozed} onChange={event => { setIncludeSnoozed(event.target.checked); setPage(0); }} /> Mostrar lembrados depois {hub.summary.snoozed > 0 && `(${hub.summary.snoozed})`}</label></div>
-    {hub.error ? <div className="relationship-error"><strong>Não foi possível carregar Relacionamento.</strong><p>{hub.error}</p><button className="btn btn--secondary btn--sm" onClick={() => void hub.refresh()}>Tentar novamente</button></div> : hub.loading ? <div className="relationship-loading"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></div> : hub.items.length === 0 ? <div className="relationship-empty"><Clock3 size={28} /><strong>Você está em dia com seus relacionamentos.</strong><p>Quando houver um motivo factual para olhar alguém, ele aparece aqui.</p></div> : <div className="relationship-workspace"><div className="relationship-list">{hub.items.map(person => <PersonCard key={`${person.person_type}:${person.person_id}`} person={person} active={selected?.person_id === person.person_id && selected.person_type === person.person_type} onOpen={() => setSelected(person)} onWhatsApp={() => beginMessage(person)} onSnooze={() => setSnoozePerson(person)} />)}<div className="relationship-pagination"><button className="btn btn--ghost btn--sm" type="button" disabled={page===0} onClick={() => setPage(value => Math.max(0,value-1))}><ChevronLeft size={15}/> Anterior</button><span className="page-sub">Página {page+1}</span><button className="btn btn--ghost btn--sm" type="button" disabled={hub.items.length < hub.pageSize} onClick={() => setPage(value => value+1)}>Próxima <ChevronRight size={15}/></button></div></div><PersonDetail person={selected} returnTo={returnTo} onWhatsApp={opportunity => selected && beginMessage(selected,opportunity)} onSnooze={() => selected && setSnoozePerson(selected)} onDismiss={async opportunity => { try { await hub.dismissOpportunity(opportunity); toast.success('Oportunidade dispensada.'); } catch { toast.error('Não foi possível dispensar.'); } }} /></div>}
+    <header className="relationship-header"><div><span className="page-sub">Relacionamento</span><h1>{focus ? category === 'voucher_conversion' ? 'Conversão de vouchers' : 'Pacientes para reativar' : 'Pessoas para olhar'}</h1><p>{focus ? category === 'voucher_conversion' ? 'Atendimento gratuito há pelo menos 21 dias, sem compra, pagamento ou novo horário identificado.' : `Pacientes que já pagaram por um tratamento, sem atendimento há pelo menos ${hub.preferences.reactivation_after_days} dias e sem novo horário. Reconvocações próximas têm prioridade em Minha rotina.` : 'O Hub encontra os motivos. Você decide se vale agir.'}</p></div><button type="button" className="btn btn--secondary btn--sm" onClick={() => setSettingsOpen(value => !value)}><Settings size={16} /> {focus && category==='reactivation' ? `Prazo: ${hub.preferences.reactivation_after_days} dias` : 'Configurações'}</button></header>
+    {!focus && <section className="relationship-summary" aria-label="Resumo de relacionamento">{FILTERS.map(filter => <button type="button" key={filter.key ?? 'all'} className={category === filter.key ? 'relationship-summary-card relationship-summary-card--active' : 'relationship-summary-card'} onClick={() => { setCategory(filter.key); setPage(0); }}><strong>{countFor(filter.key)}</strong><span>{filter.label}</span></button>)}</section>}
+    {focus && !hub.loading && !hub.error && <p className="page-sub">{countFor(category)??0} paciente(s) para contato · {hub.preferences.recent_contact_cooldown_days} dias de pausa após contato</p>}
+    {settingsOpen && <section className="relationship-settings card"><div className="relationship-settings-head"><div><strong>Regras de relacionamento</strong><p className="page-sub">{focus ? 'Configure os intervalos de contato sem mudar retornos, propostas ou créditos.' : 'Regras de relacionamento e comunicação.'}</p></div><button className="icon-btn" type="button" onClick={() => setSettingsOpen(false)}><X size={17} /></button></div><div className="relationship-toggle-grid">{!focus && <label><input type="checkbox" checked={draftPrefs.returns_enabled} onChange={event => setDraftPrefs(value => ({ ...value, returns_enabled: event.target.checked }))} /> Retornos</label>}{!focus && <label><input type="checkbox" checked={draftPrefs.proposals_enabled} onChange={event => setDraftPrefs(value => ({ ...value, proposals_enabled: event.target.checked }))} /> Propostas</label>}{!focus && <label><input type="checkbox" checked={draftPrefs.credits_enabled} onChange={event => setDraftPrefs(value => ({ ...value, credits_enabled: event.target.checked }))} /> Créditos</label>}<label><input type="checkbox" checked={draftPrefs.reactivation_enabled} onChange={event => setDraftPrefs(value => ({ ...value, reactivation_enabled: event.target.checked }))} /> Reativação</label></div>{focus && category==='reactivation' && <div className="relationship-window-presets" aria-label="Prazos de reativação"><span className="page-sub">Sem atendimento há pelo menos</span><div>{FOCUS_REACTIVATION_PRESETS.map(days=><button key={days} type="button" aria-pressed={draftPrefs.reactivation_after_days===days} className={'btn btn--sm '+(draftPrefs.reactivation_after_days===days?'btn--primary':'btn--secondary')} onClick={()=>setDraftPrefs(value=>({...value,reactivation_after_days:days}))}>{days/30} meses · {days} dias{days===150?' (padrão)':''}</button>)}</div></div>}<div className="relationship-settings-grid"><label className="relationship-field"><span>{focus?'Prazo personalizado (dias)':'Reativação após'}</span><div><input type="number" min={30} max={1460} step={1} value={draftPrefs.reactivation_after_days} onChange={event => setDraftPrefs(value => ({ ...value, reactivation_after_days: Number(event.target.value) }))} /><small>dias sem atendimento</small></div></label>{!focus && <label className="relationship-field"><span>Proposta após</span><div><input type="number" min={0} max={30} value={proposalDays} onChange={event => setProposalDays(Number(event.target.value))} /><small>dias sem contato</small></div></label>}{!focus && <label className="relationship-field"><span>Crédito quando faltar</span><div><input type="number" min={1} max={90} value={packageDays} onChange={event => setPackageDays(Number(event.target.value))} /><small>dias para vencer</small></div></label>}<label className="relationship-field"><span>Contato recente</span><div><input type="number" min={0} max={90} value={draftPrefs.recent_contact_cooldown_days} onChange={event => setDraftPrefs(value => ({ ...value, recent_contact_cooldown_days: Number(event.target.value) }))} /><small>dias de pausa</small></div></label></div><button type="button" className="btn btn--primary btn--sm" disabled={savingSettings||hub.loading||!validReactivationDays(draftPrefs.reactivation_after_days)} onClick={() => void saveSettings()}>{savingSettings?'Salvando…':'Salvar regras'}</button></section>}
+    <div className="relationship-toolbar"><label className="relationship-search"><Search size={16} /><input value={searchDraft} onChange={event => setSearchDraft(event.target.value)} placeholder="Buscar por nome ou telefone" maxLength={80} /></label><label className="relationship-snoozed-toggle"><input type="checkbox" checked={includeSnoozed} onChange={event => { setIncludeSnoozed(event.target.checked); setPage(0); }} /> Mostrar adiados {hub.summary.snoozed > 0 && `(${hub.summary.snoozed})`}</label></div>
+    {hub.error ? <div className="relationship-error"><strong>Não foi possível carregar Relacionamento.</strong><p>{hub.error}</p><button className="btn btn--secondary btn--sm" onClick={() => void hub.refresh()}>Tentar novamente</button></div> : hub.loading ? <div className="relationship-loading"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></div> : hub.items.length === 0 ? <div className="relationship-empty"><Clock3 size={28} /><strong>Você está em dia com seus relacionamentos.</strong><p>Quando houver uma oportunidade nesta categoria, ela aparece aqui.</p></div> : <div className={`relationship-workspace${focus && !selected ? " relationship-workspace--single" : ""}`}><div className="relationship-list">{hub.items.map(person => <PersonCard key={`${person.person_type}:${person.person_id}`} person={person} active={selected?.person_id === person.person_id && selected.person_type === person.person_type} onOpen={() => setSelected(person)} onWhatsApp={() => beginMessage(person)} onSnooze={() => setSnoozePerson(person)} />)}<div className="relationship-pagination"><button className="btn btn--ghost btn--sm" type="button" disabled={page===0} onClick={() => setPage(value => Math.max(0,value-1))}><ChevronLeft size={15}/> Anterior</button><span className="page-sub">Página {page+1}</span><button className="btn btn--ghost btn--sm" type="button" disabled={hub.items.length < hub.pageSize} onClick={() => setPage(value => value+1)}>Próxima <ChevronRight size={15}/></button></div></div>{(!focus || selected) && <PersonDetail person={selected} returnTo={returnTo} onWhatsApp={opportunity => selected && beginMessage(selected,opportunity)} onSnooze={() => selected && setSnoozePerson(selected)} onDismiss={async opportunity => { try { await hub.dismissOpportunity(opportunity); toast.success('Oportunidade dispensada.'); } catch { toast.error('Não foi possível dispensar.'); } }} />}</div>}
     {reasonPerson && <ReasonPicker person={reasonPerson} onPick={opportunity => beginMessage(reasonPerson,opportunity)} onClose={() => setReasonPerson(null)} />}
     {compose && <ContactComposer person={compose.person} opportunity={compose.opportunity} clinicName={hub.clinicName} body={messageBody} onBody={setMessageBody} onClose={() => setCompose(null)} onRecord={(recipient,body) => hub.recordManualContact(compose.person,compose.opportunity,recipient,body)} />}
     {snoozePerson && <SnoozeDialog person={snoozePerson} onClose={() => setSnoozePerson(null)} onSave={async date => { const until = new Date(`${date}T09:00:00-03:00`); await hub.snoozePerson(snoozePerson,until); }} />}
@@ -227,17 +239,25 @@ function RelationshipOpportunities() {
 }
 export function RelationshipPage() {
   const [params, setParams] = useSearchParams();
-  const calendar = params.get('view') === 'calendar';
-  const change = (next: boolean) => {
-    const value = new URLSearchParams(params);
-    if (next) value.set('view','calendar'); else value.delete('view');
+  const retention = useRetentionPanel();
+  const view = params.get('view');
+  const requested = params.get('category') as RelationshipOpportunityType | null;
+  const category = FILTERS.some(item => item.key === requested) && requested ? requested : null;
+  const legacy = Boolean((category && category !== 'reactivation' && category !== 'voucher_conversion') || (!category && params.get('person_id')));
+  const section = view === 'analysis' ? 'analysis' : view === 'contacts' ? 'contacts' : view === 'calendar' ? 'calendar' : legacy ? 'legacy' : category === 'voucher_conversion' ? 'voucher_conversion' : 'reactivation';
+  const change = (next: string) => {
+    const value = new URLSearchParams();
+    if (next === 'analysis' || next === 'contacts') value.set('view', next);
+    else value.set('category', next);
     setParams(value);
   };
-  return <div>
-    <nav aria-label="Seções do relacionamento" style={{ display:'flex',gap:8,flexWrap:'wrap',marginBottom:12 }}>
-      <button type="button" className={'btn btn--sm ' + (!calendar ? 'btn--primary' : 'btn--secondary')} onClick={() => change(false)}>Oportunidades</button>
-      <button type="button" className={'btn btn--sm ' + (calendar ? 'btn--primary' : 'btn--secondary')} onClick={() => change(true)}>Agenda de contatos</button>
+  const tabs = [{id:'reactivation',label:'Reativação'},{id:'voucher_conversion',label:'Vouchers'},{id:'contacts',label:'Contatos'},{id:'analysis',label:'Análise'}];
+  return <div className="relationship-unified">
+    <header className="relationship-unified-head"><h1>Relacionamento</h1><p className="page-sub">Fidelização e oportunidades de contato.</p></header>
+    <RetentionSummary {...retention}/>
+    <nav className="relationship-unified-tabs" aria-label="Seções do relacionamento">
+      {tabs.map(tab => <button type="button" key={tab.id} aria-pressed={section===tab.id} className={'btn btn--sm '+(section===tab.id?'btn--primary':'btn--secondary')} onClick={()=>change(tab.id)}>{tab.label}</button>)}
     </nav>
-    {calendar ? <ContactCalendarPage/> : <RelationshipOpportunities/>}
+    {section === 'analysis' ? <RetentionAnalysis {...retention}/> : section === 'contacts' ? <RelationshipContacts/> : section === 'calendar' ? <ContactCalendarPage/> : <RelationshipOpportunities key={section==='legacy'?'legacy-'+category:section} focus={!legacy} initial={legacy?category:section==='voucher_conversion'?'voucher_conversion':'reactivation'}/>}
   </div>;
 }
