@@ -23,3 +23,17 @@
     padding: 6px 4px;
   }
 }
+
+/* Keep icons and multiline labels aligned on the same center axis. */
+.side-rail .rail-item {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.side-rail .rail-item > svg { flex-shrink: 0; }
+.side-rail .rail-item > span {
+  display: block;
+  width: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
