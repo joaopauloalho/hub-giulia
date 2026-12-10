@@ -1,0 +1,36 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+import { browserLogin, signedInClient } from './helpers';
+
+test('unified relationship keeps legacy links and isolates custom reminders', async ({ page }) => {
+  const a=await signedInClient('a');
+  const b=await signedInClient('b');
+  const name='E2E Relationship '+randomUUID().slice(0,8);
+  const created=await a.from('patients').insert({name,phone:'43999998888'}).select('id').single();
+  expect(created.error).toBeNull();
+  const patientId=created.data!.id;
+  const userA=(await a.auth.getUser()).data.user!;
+  const userB=(await b.auth.getUser()).data.user!;
+  const reminder=await a.from('relationship_custom_reminders').insert({patient_id:patientId,user_id:userA.id,due_on:'2030-01-01',note:'Contato personalizado de teste'}).select('id').single();
+  expect(reminder.error).toBeNull();
+  const privateRead=await b.from('relationship_custom_reminders').select('id').eq('id',reminder.data!.id);
+  expect(privateRead.error).toBeNull();expect(privateRead.data).toEqual([]);
+  const cross=await b.from('relationship_custom_reminders').insert({patient_id:patientId,user_id:userB.id,due_on:'2030-01-01',note:'Não autorizado'});
+  expect(cross.error).not.toBeNull();
+  const focus=await a.rpc('get_relationship_focus_v1',{p_category:'reactivation',p_search:name});
+  expect(focus.error).toBeNull();
+  expect(focus.data.items.every((p:{opportunities:{type:string}[]})=>p.opportunities.every(o=>o.type==='reactivation'))).toBe(true);
+  await browserLogin(page,'a');
+  await page.goto('/retencao');
+  await expect(page).toHaveURL(/relacionamento\?view=analysis/);
+  await expect(page.getByRole('heading',{name:'Origem das pacientes'})).toBeVisible();
+  await page.getByRole('button',{name:'Contatos',exact:true}).click();
+  await expect(page.getByText('Contato personalizado de teste')).toBeVisible();
+  await page.locator('.relationship-contact-row').filter({hasText:name}).getByRole('button',{name:'Concluir'}).click();
+  await expect(page.getByText('Contato personalizado de teste')).toHaveCount(0);
+  await page.getByRole('button',{name:'Concluídos',exact:true}).click();
+  await expect(page.getByText('Contato personalizado de teste')).toBeVisible();
+  await page.getByRole('button',{name:'Reativação',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Pacientes para reativar'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Propostas',exact:true})).toHaveCount(0);
+});
