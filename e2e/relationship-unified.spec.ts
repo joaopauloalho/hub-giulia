@@ -55,10 +55,15 @@ test('manual CRM contact for a closed deal appears in daily routine and complete
   await page.getByRole('button',{name:/^Pendências do CRM/}).click();
   const row=page.locator('.routine-task').filter({hasText:name});
   await expect(row).toContainText('Perguntar sobre skincare');
-  await row.getByRole('checkbox').check();
+  // This controlled checkbox updates only after the asynchronous save and reload.
+  await expect(row.getByRole('checkbox')).not.toBeChecked();
+  await row.getByRole('checkbox').click();
+  await expect.poll(async()=>{
+    const completed=await a.from('crm_followups').select('status').eq('id',reminder.data!.id).single();
+    if(completed.error)throw completed.error;
+    return completed.data.status;
+  }).toBe('completed');
   await expect(row.getByRole('checkbox')).toBeChecked();
-  const completed=await a.from('crm_followups').select('status').eq('id',reminder.data!.id).single();
-  expect(completed.error).toBeNull();expect(completed.data.status).toBe('completed');
   await page.reload();await page.getByRole('button',{name:/^Pendências do CRM/}).click();
   await expect(row.getByRole('checkbox')).toBeChecked();
 });
