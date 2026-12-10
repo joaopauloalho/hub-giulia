@@ -53,6 +53,17 @@ with cfg as (
 ), commercial_history as (
   select patient_id,bool_or(settled) as has_paid
   from payment_history group by patient_id
+), recall_priority as (
+  -- Same canonical calendar as Minha rotina. Do not suppress an inactive patient forever
+  -- because an old calendar reminder was missed: protect only the surrounding week.
+  select distinct e.patient_id
+  from cfg c cross join lateral public.list_contact_calendar_v1(c.today-7,c.today+7) e
+  where c.uid is not null and e.kind='procedure' and e.contacted_at is null
+  union
+  -- A confirmed reconvocation is a real recent contact, even if its original date was earlier.
+  select m.patient_id from public.contact_calendar_marks m join cfg c on m.user_id=c.uid
+  where m.item_key like 'procedure:%'
+    and m.contacted_at>now()-make_interval(days=>c.cooldown)
 ), candidates as (
   -- Voucher retains the existing 21-day definition. Reactivation is evaluated independently
   -- so a previous legacy 45-day setting cannot truncate or expand this new list.
@@ -85,7 +96,8 @@ with cfg as (
     and p.whatsapp_opt_out_at is null and s.next_appointment_at is null
     and (s.last_contact_at is null or s.last_contact_at<=now()-make_interval(days=>c.cooldown))
     and (
-      (s.opportunity_type='reactivation' and coalesce(h.has_paid,false))
+      (s.opportunity_type='reactivation' and coalesce(h.has_paid,false)
+        and not exists(select 1 from recall_priority r where r.patient_id=p.id))
       or (s.opportunity_type='voucher_conversion' and h.patient_id is null
         -- A zero-value attendance is only a suggestion, not proof of a voucher.
         -- Do not treat a paid plan, non-voucher package redemption or unpaid sale as a free voucher.

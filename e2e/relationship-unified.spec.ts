@@ -71,8 +71,9 @@ test('paid reactivation and free voucher conversion never overlap', async () => 
       p_injectable_maps:[],p_coverages:[],p_materials:[],p_notes:'E2E relationship segment',
     });
     expect(created.error).toBeNull();
+    return (Array.isArray(created.data)?created.data[0]:created.data).id as string;
   };
-  await visit(paid,100);await visit(recent,100,true,new Date(Date.now()-130*86400000).toISOString());await visit(free,0);await visit(pending,100,false);await visit(converted,0);
+  const paidVisit=await visit(paid,100);await visit(recent,100,true,new Date(Date.now()-130*86400000).toISOString());await visit(free,0);await visit(pending,100,false);await visit(converted,0);
   const list=async(category:string,client=a)=>{
     const r=await client.rpc('get_relationship_focus_v1',{p_category:category,p_search:prefix,p_include_snoozed:false});
     expect(r.error).toBeNull();
@@ -91,6 +92,24 @@ test('paid reactivation and free voucher conversion never overlap', async () => 
   expect([...reactivated,...vouchers]).not.toContain(pending);
   expect(await list('reactivation',b)).toEqual([]);
   expect(await list('voucher_conversion',b)).toEqual([]);
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const reminder=await a.from('contact_calendar_reminders').insert({
+    user_id:user.id,patient_id:paid,procedure_id:paidVisit,service_id:service.data!.id,
+    service_name:prefix,performed_at:old,months_after:5,due_on:today
+  }).select('id').single();
+  expect(reminder.error).toBeNull();
+  expect(await list('reactivation')).toEqual([converted]);
+  const calendar=await a.rpc('list_contact_calendar_v1',{p_start:today,p_end:today});
+  expect(calendar.error).toBeNull();
+  const key='procedure:'+reminder.data!.id;
+  expect(calendar.data.some((e:{item_key:string})=>e.item_key===key)).toBe(true);
+  const marked=await a.from('contact_calendar_marks').insert({user_id:user.id,patient_id:paid,item_key:key,contacted_at:new Date().toISOString()});
+  expect(marked.error).toBeNull();
+  expect(await list('reactivation')).toEqual([converted]);
+  // A completed contact outside the cooldown no longer hides a patient indefinitely.
+  const elapsed=await a.from('contact_calendar_marks').update({contacted_at:new Date(Date.now()-100*86400000).toISOString()}).eq('item_key',key);
+  expect(elapsed.error).toBeNull();
+  expect((await list('reactivation')).sort()).toEqual([paid,converted].sort());
   try {
     const updated=await a.from('relationship_preferences').upsert({user_id:user.id,focus_reactivation_after_days:120},{onConflict:'user_id'});
     expect(updated.error).toBeNull();

@@ -10,3 +10,5 @@
 - Referências: https://jane.app/guide/referral-report ; https://jane.app/guide/patient-retention-report ; https://help.cliniko.com/en/articles/8410284-set-up-patient-recalls
 
 - Prazo comercial independente: 150 dias (aproximadamente cinco meses), alterável para 90, 120, 180 ou número personalizado de 30 a 1460 dias. A escolha é persistida por profissional. O prazo legado de outros fluxos permanece inalterado.
+
+- Prioridade para Minha rotina: reconvocações de procedimento pendentes entre 7 dias antes e 7 dias depois de hoje ocultam temporariamente a reativação; contatos de reconvocação confirmados respeitam a pausa configurada de contato recente. A consulta usa o calendário canônico e não altera suas tarefas. Lembretes antigos não bloqueiam a reativação indefinidamente.
