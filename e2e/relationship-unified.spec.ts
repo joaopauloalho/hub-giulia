@@ -68,6 +68,32 @@ test('manual CRM contact for a closed deal appears in daily routine and complete
   await expect(row.getByRole('checkbox')).toBeChecked();
 });
 
+test('old pending CRM contact carries to today and management is separate', async ({page})=>{
+  const a=await signedInClient('a');
+  const name='E2E overdue '+randomUUID().slice(0,8);
+  const patient=await a.from('patients').insert({name}).select('id').single();
+  expect(patient.error).toBeNull();
+  const deal=await a.rpc('create_crm_opportunity_for_patient_v1',{p_patient_id:patient.data!.id,p_title:'Contato atrasado',p_value:100,p_expected_close:null,p_interests:[],p_note:null,p_idempotency_key:randomUUID()});
+  expect(deal.error).toBeNull();
+  const past=new Date(Date.now()-45*86400000).toISOString().slice(0,10);
+  const reminder=await a.from('crm_followups').insert({deal_id:deal.data.deal_id,due_on:past,channel:'whatsapp',note:'Contato pendente de mês anterior'}).select('id').single();
+  expect(reminder.error).toBeNull();
+  await browserLogin(page,'a');
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/hoje$/);
+  await expect(page.getByRole('heading',{name:'Minha rotina'})).toBeVisible();
+  await page.getByRole('button',{name:/^Pendências do CRM/}).click();
+  const row=page.locator('.routine-task').filter({hasText:name});
+  await expect(row).toContainText('Pendente de dia anterior');
+  await row.getByRole('checkbox').click();
+  await expect.poll(async()=>{const result=await a.from('crm_followups').select('status').eq('id',reminder.data!.id).single();return result.data?.status;}).toBe('completed');
+  await expect(row).toHaveCount(0);
+  await page.getByRole('link',{name:'Gestão',exact:true}).click();
+  await expect(page).toHaveURL(/\/gestao$/);
+  await expect(page.getByRole('heading',{name:'Gestão'})).toBeVisible();
+  await expect(page.getByText('Precisa da sua atenção')).toHaveCount(0);
+});
+
 test('paid reactivation and free voucher conversion never overlap', async ({ page }) => {
   const a = await signedInClient('a');
   const b = await signedInClient('b');
