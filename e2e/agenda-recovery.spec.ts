@@ -174,6 +174,6 @@ test('Patient 360 waitlist and Relationship Reagendar remain touch-usable on pho
     expect(scrollWidth).toBeLessThanOrEqual(viewport.width + 1);
   }
 
-  await page.goto('/relacionamento');
+  await page.goto('/relacionamento?category=reschedule');
   await expect(page.getByRole('button', { name: /Reagendar/ })).toBeVisible();
 });

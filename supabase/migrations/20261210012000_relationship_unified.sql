@@ -30,9 +30,11 @@ with cfg as (
     coalesce((select recent_contact_cooldown_days from public.relationship_preferences where user_id=(select auth.uid())),7) cooldown,
     nullif(btrim(left(coalesce(p_search,''),80)),'') term
 ), source as (
-  select s.*, case when p.whatsapp_opt_in is true then s.phone else null end contact_phone
+  select s.*, case when p.whatsapp_opt_in is true then s.phone else null end contact_phone,
+    greatest(s.snoozed_until,st.snoozed_until) focus_snoozed_until
   from public.relationship_opportunity_sources_v1 s join cfg c on c.uid is not null and s.user_id=c.uid
   join public.patients p on p.id=s.patient_id and p.user_id=c.uid
+  left join public.communication_attention_state st on st.user_id=c.uid and st.item_key='relationship-focus:'||s.person_id::text||':'||s.opportunity_type
   where s.opportunity_type in ('reactivation','voucher_conversion') and p.archived_at is null
     and p.whatsapp_opt_out_at is null and s.next_appointment_at is null
     and (s.last_contact_at is null or s.last_contact_at<=now()-make_interval(days=>c.cooldown))
@@ -43,12 +45,12 @@ with cfg as (
 ), wanted as (
  select s.* from source s cross join cfg c
  where s.opportunity_type=case when p_category='voucher_conversion' then 'voucher_conversion' else 'reactivation' end
- and (coalesce(p_include_snoozed,false) or s.snoozed_until is null or s.snoozed_until<=now())
+ and (coalesce(p_include_snoozed,false) or s.focus_snoozed_until is null or s.focus_snoozed_until<=now())
  and (c.term is null or s.display_name ilike '%'||c.term||'%' or (length(regexp_replace(c.term,'\D','','g'))>0 and regexp_replace(coalesce(s.phone,''),'\D','','g') like '%'||regexp_replace(c.term,'\D','','g')||'%'))
 ), grouped as (
  select person_type,person_id,max(patient_id::text)::uuid patient_id,max(contact_id::text)::uuid contact_id,
  max(display_name) display_name,max(contact_phone) phone,max(last_visit_at) last_visit_at,max(next_appointment_at) next_appointment_at,
- max(last_contact_at) last_contact_at,count(*) opportunity_count,max(opportunity_type) highest_priority_type,max(snoozed_until) snoozed_until,
+ max(last_contact_at) last_contact_at,count(*) opportunity_count,max(opportunity_type) highest_priority_type,max(focus_snoozed_until) snoozed_until,
  '/pacientes/'||max(patient_id::text) target_route,min(sort_at) sort_at,
  jsonb_agg(jsonb_build_object('key',opportunity_key,'type',opportunity_type,'priority_class',priority_class,'source_type',source_type,
  'source_id',source_id,'status',status,'label',label,'due_date',due_date,'age_days',age_days,'amount',amount,'remaining',remaining,
@@ -58,14 +60,14 @@ with cfg as (
 ), page as (
  select * from grouped order by sort_at asc nulls last,display_name,person_id
  limit greatest(1,least(coalesce(p_limit,50),100)) offset greatest(coalesce(p_offset,0),0)
-), active as (select * from source where snoozed_until is null or snoozed_until<=now())
+), active as (select * from source where focus_snoozed_until is null or focus_snoozed_until<=now())
 select jsonb_build_object(
  'items',coalesce((select jsonb_agg(to_jsonb(page)-'sort_at' order by sort_at asc nulls last,display_name,person_id) from page),'[]'::jsonb),
  'summary',jsonb_build_object(
  'total',(select count(distinct person_id) from active),
  'reactivation',(select count(distinct person_id) from active where opportunity_type='reactivation'),
  'voucher_conversion',(select count(distinct person_id) from active where opportunity_type='voucher_conversion'),
- 'snoozed',(select count(distinct person_id) from source where snoozed_until>now() and opportunity_type=case when p_category='voucher_conversion' then 'voucher_conversion' else 'reactivation' end)
+ 'snoozed',(select count(distinct person_id) from source where focus_snoozed_until>now() and opportunity_type=case when p_category='voucher_conversion' then 'voucher_conversion' else 'reactivation' end)
  ));
 $$;
 revoke all on function public.get_relationship_focus_v1(text,text,boolean,integer,integer) from public,anon;

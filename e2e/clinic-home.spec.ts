@@ -14,7 +14,7 @@ function birthDateForToday(year = 1991) {
   return `${year}-${month}-${day}`;
 }
 
-test('Hoje, indicações, aniversários and retenção are separate simple screens', async ({ page }) => {
+test('Hoje, indicações, aniversários and unified relationship stay accessible', async ({ page }) => {
   const client = await signedInClient('a');
   const referrer = await client.from('patients').insert({ name: `E2E Indicadora ${randomUUID().slice(0, 6)}` }).select('id').single();
   expect(referrer.error).toBeNull();
@@ -85,7 +85,8 @@ test('Hoje, indicações, aniversários and retenção are separate simple scree
   const nav = page.getByRole('navigation', { name: 'Navegação principal' });
   await expect(nav.getByRole('link', { name: 'Comunicação' })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: 'Agenda' })).toBeVisible();
-  await expect(nav.getByRole('link', { name: 'Retenção' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Retenção', exact: true })).toHaveCount(0);
+  await expect(nav.getByRole('link', { name: 'Relacionamento', exact: true })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Indicações' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Indicações' }).click();
@@ -95,9 +96,11 @@ test('Hoje, indicações, aniversários and retenção are separate simple scree
   await shot(page, 'indicacoes');
 
   await page.goto('/retencao');
-  await expect(page.getByRole('heading', { name: 'Retenção' })).toBeVisible();
+  await expect(page).toHaveURL(/relacionamento\?view=analysis/);
+  await expect(page.getByRole('heading', { name: 'Relacionamento', exact: true })).toBeVisible();
   await expect(page.getByText('Taxa de retorno')).toBeVisible();
-  await expect(page.getByText('Valor pago')).toBeVisible();
+  await expect(page.getByText('Valor recebido por paciente', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Origem das pacientes' })).toBeVisible();
   await shot(page, 'retencao');
 
   await page.goto('/aniversarios');
