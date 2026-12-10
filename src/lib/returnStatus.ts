@@ -90,3 +90,14 @@ export function isArchivedReturn(input: ReturnStateInput, today = clinicTodayIso
   const operation = classifyReturnOperation(input);
   return !['completed', 'dismissed', 'scheduled'].includes(operation) && daysBetweenIso(input.windowEnd, today) > 30;
 }
+
+/** Canonical active queue used by Retornos and Minha rotina. */
+export function isActiveReturnSuggestion(input: ReturnStateInput, today = clinicTodayIso()): boolean {
+  const operation = classifyReturnOperation(input);
+  return (operation === 'open' || operation === 'contacted') && !isArchivedReturn(input, today);
+}
+
+/** Adapt the shared read model without adding a second business rule. */
+export function returnStateFromItem(item: Omit<ReturnStateInput, 'windowStart' | 'windowEnd'> & { windowStartIso: string; windowEndIso: string }): ReturnStateInput {
+  return { windowStart: item.windowStartIso, windowEnd: item.windowEndIso, contactedAt: item.contactedAt, appointmentId: item.appointmentId, appointmentStatus: item.appointmentStatus, completedAt: item.completedAt, dismissedAt: item.dismissedAt };
+}

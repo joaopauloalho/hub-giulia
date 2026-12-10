@@ -111,3 +111,42 @@ test('Hoje, indicações, aniversários and unified relationship stay accessible
   await page.getByRole('button', { name: new RegExp(birthday.data!.name) }).click();
   await shot(page, 'aniversario');
 });
+
+
+test('Minha rotina and Retornos use the same active clinical queue', async ({page}) => {
+  const today = new Intl.DateTimeFormat('en-CA', {timeZone:'America/Sao_Paulo'}).format(new Date());
+  const shift = (days:number) => { const date=new Date(today+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+days);return date.toISOString().slice(0,10); };
+  const make = (name:string, end:number, extra:Record<string,unknown>={}) => ({
+    id:randomUUID(),patient_id:randomUUID(),patient_name:name,patient_phone:null,procedure_id:null,procedure_item_id:null,service_id:null,
+    service_name:'E2E clinical queue',return_type:'clinical_return',procedure_date:shift(end-20),return_start_days:20,return_end_days:20,
+    window_start:shift(end),window_end:shift(end),contacted_at:null,contact_method:null,appointment_id:null,appointment_status:null,
+    appointment_scheduled_at:null,completed_at:null,completed_by_procedure_id:null,dismissed_at:null,dismissed_reason:null,notes:null,
+    created_at:today,updated_at:today,...extra
+  });
+  const rows=[
+    make('E2E Queue active',-30),
+    make('E2E Queue archived',-31),
+    make('E2E Queue contacted',-2,{contacted_at:today}),
+    make('E2E Queue completed',0,{completed_at:today}),
+    make('E2E Queue dismissed',0,{dismissed_at:today}),
+    make('E2E Queue scheduled',0,{appointment_id:randomUUID(),appointment_status:'confirmado'}),
+    make('E2E Queue future',2)
+  ];
+  await browserLogin(page,'a');
+  await page.route('**/rest/v1/rpc/list_procedure_returns_v2',route=>route.fulfill({json:rows}));
+  await page.goto('/hoje');
+  const section=page.locator('.routine-section').filter({has:page.getByRole('button',{name:/^Retornos clínicos/})});
+  await expect(section.locator('.routine-count')).toHaveText('2');
+  await section.getByRole('button',{name:/^Retornos clínicos/}).click();
+  await expect(section.getByText('E2E Queue active',{exact:true})).toBeVisible();
+  await expect(section.getByText('E2E Queue contacted',{exact:true})).toBeVisible();
+  await expect(section.getByText('Contatada, aguardando resolução',{exact:false})).toBeVisible();
+  for(const name of ['archived','completed','dismissed','scheduled','future'])await expect(section.getByText('E2E Queue '+name,{exact:true})).toHaveCount(0);
+  await page.goto('/retornos');
+  await expect(page.getByText('2 para atenção',{exact:true})).toBeVisible();
+  await expect(page.getByText('E2E Queue active',{exact:true})).toBeVisible();
+  await expect(page.getByText('E2E Queue contacted',{exact:true})).toBeVisible();
+  await expect(page.getByText('E2E Queue archived',{exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'Histórico antigo',exact:true}).click();
+  await expect(page.getByText('E2E Queue archived',{exact:true})).toBeVisible();
+});

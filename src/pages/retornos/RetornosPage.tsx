@@ -4,7 +4,7 @@ import { Clock3, Search } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { buildWhatsAppUrl } from '../../lib/whatsapp';
 import { returnWhatsappMessage } from '../../lib/returnContact';
-import { clinicTodayIso, isArchivedReturn } from '../../lib/returnStatus';
+import { clinicTodayIso, isArchivedReturn, isActiveReturnSuggestion, returnStateFromItem } from '../../lib/returnStatus';
 import { agendaRange, clinicLocalToIso, clinicTime } from '../../lib/agendaTime';
 import { useRetornos, type RetornoInfo } from '../../hooks/useRetornos';
 import { useAgenda } from '../../hooks/useAgenda';
@@ -22,7 +22,7 @@ const FILTERS: Array<{ value: Filter; label: string }> = [
 ];
 
 function isArchived(item: RetornoInfo) {
-  return isArchivedReturn({ windowStart: item.windowStartIso, windowEnd: item.windowEndIso, completedAt: item.completedAt, dismissedAt: item.dismissedAt, appointmentId: item.appointmentId, appointmentStatus: item.appointmentStatus });
+  return isArchivedReturn(returnStateFromItem(item));
 }
 
 function EmptyState({ title, detail }: { title: string; detail: string }) {
@@ -65,12 +65,12 @@ export function RetornosPage() {
     if (isArchived(item)) return false;
     if (filter === 'in_window') return !item.completedAt && !item.dismissedAt && item.operationalStatus !== 'scheduled' && ['available', 'due_soon'].includes(item.temporalStatus);
     if (filter === 'overdue') return !item.completedAt && !item.dismissedAt && item.operationalStatus !== 'scheduled' && item.temporalStatus === 'overdue';
-    if (filter === 'upcoming') return !item.completedAt && !item.dismissedAt && item.operationalStatus !== 'scheduled' && item.temporalStatus === 'waiting';
+    if (filter === 'upcoming') return isActiveReturnSuggestion(returnStateFromItem(item)) && item.temporalStatus === 'waiting';
     if (filter === 'scheduled') return item.operationalStatus === 'scheduled';
     return item.operationalStatus === 'completed' || item.operationalStatus === 'dismissed';
   }), [base, filter]);
 
-  const attention = base.filter(item => item.needsAttention && !isArchived(item));
+  const attention = base.filter(item => item.needsAttention && isActiveReturnSuggestion(returnStateFromItem(item)));
   const upcoming = base.filter(item => !item.completedAt && !item.dismissedAt && item.operationalStatus !== 'scheduled' && item.temporalStatus === 'waiting');
   const scheduled = base.filter(item => item.operationalStatus === 'scheduled');
   const history = base.filter(item => item.operationalStatus === 'completed' || item.operationalStatus === 'dismissed');
