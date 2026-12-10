@@ -40,7 +40,7 @@ test('manual CRM contact for a closed deal appears in daily routine and complete
   const name='E2E Manual CRM '+randomUUID().slice(0,8);
   const patient=await a.from('patients').insert({name}).select('id').single();
   expect(patient.error).toBeNull();
-  const deal=await a.rpc('create_crm_opportunity_for_patient_v1',{p_patient_id:patient.data!.id,p_title:'Contato personalizado',p_value:null,p_expected_close:null,p_interests:[],p_note:null,p_idempotency_key:randomUUID()});
+  const deal=await a.rpc('create_crm_opportunity_for_patient_v1',{p_patient_id:patient.data!.id,p_title:'Contato personalizado',p_value:100,p_expected_close:null,p_interests:[],p_note:null,p_idempotency_key:randomUUID()});
   expect(deal.error).toBeNull();
   const dealId=deal.data.deal_id;
   const closed=await a.rpc('set_crm_stage_v1',{p_deal_id:dealId,p_stage:'won',p_lost_reason:null,p_lost_reason_detail:null});
@@ -104,7 +104,7 @@ test('paid reactivation and free voucher conversion never overlap', async ({ pag
   };
   const paidVisit=await visit(paid,100);await visit(recent,100,true,new Date(Date.now()-130*86400000).toISOString());await visit(free,0);await visit(pending,100,false);await visit(converted,0);
   await visit(wallet,0);
-  const deposit=await a.rpc('record_patient_wallet_cash_v1',{p_patient_id:wallet,p_kind:'deposit',p_amount:50,p_method:'pix',p_cash_on:new Date().toISOString().slice(0,10),p_request_id:randomUUID(),p_notes:'E2E voucher wallet history'});
+  const deposit=await a.rpc('record_patient_wallet_cash_v1',{p_patient_id:wallet,p_kind:'deposit',p_amount:50,p_method:'pix',p_cash_on:new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date()),p_request_id:randomUUID(),p_notes:'E2E voucher wallet history'});
   expect(deposit.error).toBeNull();
   const list=async(category:string,client=a)=>{
     const r=await client.rpc('get_relationship_focus_v1',{p_category:category,p_search:prefix,p_include_snoozed:false});
