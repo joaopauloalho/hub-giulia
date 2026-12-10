@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { browserLogin, signedInClient } from './helpers';
 
-test('unified relationship keeps legacy links and isolates custom reminders', async ({ page }) => {
+test('unified relationship redirects former contacts tab to CRM and preserves historical reminder storage', async ({ page }) => {
   const a=await signedInClient('a');
   const b=await signedInClient('b');
   const name='E2E Relationship '+randomUUID().slice(0,8);
@@ -24,18 +24,51 @@ test('unified relationship keeps legacy links and isolates custom reminders', as
   await page.goto('/retencao');
   await expect(page).toHaveURL(/relacionamento\?view=analysis/);
   await expect(page.getByRole('heading',{name:'Origem das pacientes'})).toBeVisible();
-  await page.getByRole('button',{name:'Contatos',exact:true}).click();
-  await expect(page.getByText('Contato personalizado de teste')).toBeVisible();
-  await page.locator('.relationship-contact-row').filter({hasText:name}).getByRole('button',{name:'Concluir'}).click();
-  await expect(page.getByText('Contato personalizado de teste')).toHaveCount(0);
-  await page.getByRole('button',{name:/^Concluídos/}).click();
-  await expect(page.getByText('Contato personalizado de teste')).toBeVisible();
+  const tabs=page.getByRole('navigation',{name:'Seções do relacionamento'});
+  await expect(tabs.getByRole('button')).toHaveCount(3);
+  await expect(tabs.getByRole('button',{name:'Contatos',exact:true})).toHaveCount(0);
+  await page.goto('/relacionamento?view=contacts');
+  await expect(page).toHaveURL(/\/crm$/);
+  await page.goto('/relacionamento?view=analysis');
   await page.getByRole('button',{name:'Reativação',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Pacientes para reativar'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Propostas',exact:true})).toHaveCount(0);
 });
 
-test('paid reactivation and free voucher conversion never overlap', async () => {
+test('manual CRM contact for a closed deal appears in daily routine and completes the same task', async ({ page }) => {
+  const a=await signedInClient('a');
+  const name='E2E Manual CRM '+randomUUID().slice(0,8);
+  const patient=await a.from('patients').insert({name}).select('id').single();
+  expect(patient.error).toBeNull();
+  const deal=await a.rpc('create_crm_opportunity_for_patient_v1',{p_patient_id:patient.data!.id,p_title:'Contato personalizado',p_value:100,p_expected_close:null,p_interests:[],p_note:null,p_idempotency_key:randomUUID()});
+  expect(deal.error).toBeNull();
+  const dealId=deal.data.deal_id;
+  const closed=await a.rpc('set_crm_stage_v1',{p_deal_id:dealId,p_stage:'won',p_lost_reason:null,p_lost_reason_detail:null});
+  expect(closed.error).toBeNull();
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date());
+  const reminder=await a.from('crm_followups').insert({deal_id:dealId,due_on:today,channel:'whatsapp',note:'Perguntar sobre skincare'}).select('id').single();
+  expect(reminder.error).toBeNull();
+  const pipeline=await a.from('crm_pipeline_v').select('stage,next_followup_on').eq('deal_id',dealId).single();
+  expect(pipeline.error).toBeNull();expect(pipeline.data.stage).toBe('won');expect(pipeline.data.next_followup_on).toBe(today);
+  await browserLogin(page,'a');
+  await page.goto('/hoje');
+  await page.getByRole('button',{name:/^Pendências do CRM/}).click();
+  const row=page.locator('.routine-task').filter({hasText:name});
+  await expect(row).toContainText('Perguntar sobre skincare');
+  // This controlled checkbox updates only after the asynchronous save and reload.
+  await expect(row.getByRole('checkbox')).not.toBeChecked();
+  await row.getByRole('checkbox').click();
+  await expect.poll(async()=>{
+    const completed=await a.from('crm_followups').select('status').eq('id',reminder.data!.id).single();
+    if(completed.error)throw completed.error;
+    return completed.data.status;
+  }).toBe('completed');
+  await expect(row.getByRole('checkbox')).toBeChecked();
+  await page.reload();await page.getByRole('button',{name:/^Pendências do CRM/}).click();
+  await expect(row.getByRole('checkbox')).toBeChecked();
+});
+
+test('paid reactivation and free voucher conversion never overlap', async ({ page }) => {
   const a = await signedInClient('a');
   const b = await signedInClient('b');
   const prefix = 'E2E Segment '+randomUUID().slice(0,8);
@@ -55,6 +88,7 @@ test('paid reactivation and free voucher conversion never overlap', async () => 
   const never=await make('never');
   const pending=await make('pending');
   const converted=await make('converted');
+  const wallet=await make('wallet');
   const pref=await a.from('relationship_preferences').select('focus_reactivation_after_days').maybeSingle();
   expect(pref.error).toBeNull();
   const originalDays=Number(pref.data?.focus_reactivation_after_days??150);
@@ -74,6 +108,9 @@ test('paid reactivation and free voucher conversion never overlap', async () => 
     return (Array.isArray(created.data)?created.data[0]:created.data).id as string;
   };
   const paidVisit=await visit(paid,100);await visit(recent,100,true,new Date(Date.now()-130*86400000).toISOString());await visit(free,0);await visit(pending,100,false);await visit(converted,0);
+  await visit(wallet,0);
+  const deposit=await a.rpc('record_patient_wallet_cash_v1',{p_patient_id:wallet,p_kind:'deposit',p_amount:50,p_method:'pix',p_cash_on:new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date()),p_request_id:randomUUID(),p_notes:'E2E voucher wallet history'});
+  expect(deposit.error).toBeNull();
   const list=async(category:string,client=a)=>{
     const r=await client.rpc('get_relationship_focus_v1',{p_category:category,p_search:prefix,p_include_snoozed:false});
     expect(r.error).toBeNull();
@@ -119,4 +156,28 @@ test('paid reactivation and free voucher conversion never overlap', async () => 
     const restored=await a.from('relationship_preferences').update({focus_reactivation_after_days:originalDays}).eq('user_id',user.id);
     expect(restored.error).toBeNull();
   }
+  await browserLogin(page,'a');
+  await page.goto('/relacionamento?category=voucher_conversion&q='+encodeURIComponent(prefix));
+  const card=page.locator('.relationship-person-card').filter({hasText:prefix+' free'});
+  await expect(card).toBeVisible();
+  await card.getByRole('button',{name:'Descartar',exact:true}).click();
+  const modal=page.getByRole('dialog',{name:'Descartar oportunidade de voucher'});
+  await expect(modal).toBeVisible();
+  await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await expect(card).toBeVisible();
+  await card.getByRole('button',{name:'Descartar',exact:true}).click();
+  await modal.getByRole('button',{name:'Confirmar descarte'}).click();
+  await expect(card).toHaveCount(0);
+  expect(await list('voucher_conversion')).toEqual([]);
+  const dismissed=await a.rpc('get_relationship_focus_v1',{p_category:'voucher_conversion',p_search:prefix,p_include_snoozed:true});
+  expect(dismissed.error).toBeNull();
+  expect(dismissed.data.items).toEqual([]);
+  const stateKey='relationship-focus:'+free+':voucher_conversion';
+  const state=await a.from('communication_attention_state').select('dismissed_at').eq('item_key',stateKey).single();
+  expect(state.error).toBeNull();expect(state.data?.dismissed_at).toBeTruthy();
+  const privateState=await b.from('communication_attention_state').select('item_key').eq('item_key',stateKey);
+  expect(privateState.error).toBeNull();expect(privateState.data).toEqual([]);
+  const retained=await a.from('patients').select('id').eq('id',free).single();
+  expect(retained.error).toBeNull();expect(retained.data?.id).toBe(free);
+  await page.reload();await expect(page.getByText('Você está em dia com seus relacionamentos.')).toBeVisible();
 });
