@@ -84,7 +84,7 @@ function LegacyHojePage() {
         {section.key === 'clinical' && <p className="page-sub" style={{ marginTop: 8 }}><Link to="/retornos">Ver retornos e histórico</Link></p>}
       </section>;
     })}
-    <p className="page-sub" style={{ marginTop: 28 }}><Link to="/dashboard">Desempenho do mês</Link></p>
+    <p className="page-sub" style={{ marginTop: 28 }}><Link to="/gestao">Desempenho do mês</Link></p>
   </div>;
 }
 
