@@ -35,7 +35,7 @@ test('unified relationship keeps legacy links and isolates custom reminders', as
   await expect(page.getByRole('button',{name:'Propostas',exact:true})).toHaveCount(0);
 });
 
-test('paid reactivation and free voucher conversion never overlap', async () => {
+test('paid reactivation and free voucher conversion never overlap', async ({ page }) => {
   const a = await signedInClient('a');
   const b = await signedInClient('b');
   const prefix = 'E2E Segment '+randomUUID().slice(0,8);
@@ -55,6 +55,7 @@ test('paid reactivation and free voucher conversion never overlap', async () => 
   const never=await make('never');
   const pending=await make('pending');
   const converted=await make('converted');
+  const wallet=await make('wallet');
   const pref=await a.from('relationship_preferences').select('focus_reactivation_after_days').maybeSingle();
   expect(pref.error).toBeNull();
   const originalDays=Number(pref.data?.focus_reactivation_after_days??150);
@@ -74,6 +75,9 @@ test('paid reactivation and free voucher conversion never overlap', async () => 
     return (Array.isArray(created.data)?created.data[0]:created.data).id as string;
   };
   const paidVisit=await visit(paid,100);await visit(recent,100,true,new Date(Date.now()-130*86400000).toISOString());await visit(free,0);await visit(pending,100,false);await visit(converted,0);
+  await visit(wallet,0);
+  const deposit=await a.rpc('record_patient_wallet_cash_v1',{p_patient_id:wallet,p_kind:'deposit',p_amount:50,p_method:'pix',p_cash_on:new Date().toISOString().slice(0,10),p_request_id:randomUUID(),p_notes:'E2E voucher wallet history'});
+  expect(deposit.error).toBeNull();
   const list=async(category:string,client=a)=>{
     const r=await client.rpc('get_relationship_focus_v1',{p_category:category,p_search:prefix,p_include_snoozed:false});
     expect(r.error).toBeNull();
@@ -119,4 +123,28 @@ test('paid reactivation and free voucher conversion never overlap', async () => 
     const restored=await a.from('relationship_preferences').update({focus_reactivation_after_days:originalDays}).eq('user_id',user.id);
     expect(restored.error).toBeNull();
   }
+  await browserLogin(page,'a');
+  await page.goto('/relacionamento?category=voucher_conversion&q='+encodeURIComponent(prefix));
+  const card=page.locator('.relationship-person-card').filter({hasText:prefix+' free'});
+  await expect(card).toBeVisible();
+  await card.getByRole('button',{name:'Descartar',exact:true}).click();
+  const modal=page.getByRole('dialog',{name:'Descartar oportunidade de voucher'});
+  await expect(modal).toBeVisible();
+  await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await expect(card).toBeVisible();
+  await card.getByRole('button',{name:'Descartar',exact:true}).click();
+  await modal.getByRole('button',{name:'Confirmar descarte'}).click();
+  await expect(card).toHaveCount(0);
+  expect(await list('voucher_conversion')).toEqual([]);
+  const dismissed=await a.rpc('get_relationship_focus_v1',{p_category:'voucher_conversion',p_search:prefix,p_include_snoozed:true});
+  expect(dismissed.error).toBeNull();
+  expect(dismissed.data.items).toEqual([]);
+  const stateKey='relationship-focus:'+free+':voucher_conversion';
+  const state=await a.from('communication_attention_state').select('dismissed_at').eq('item_key',stateKey).single();
+  expect(state.error).toBeNull();expect(state.data?.dismissed_at).toBeTruthy();
+  const privateState=await b.from('communication_attention_state').select('item_key').eq('item_key',stateKey);
+  expect(privateState.error).toBeNull();expect(privateState.data).toEqual([]);
+  const retained=await a.from('patients').select('id').eq('id',free).single();
+  expect(retained.error).toBeNull();expect(retained.data?.id).toBe(free);
+  await page.reload();await expect(page.getByText('Você está em dia com seus relacionamentos.')).toBeVisible();
 });
